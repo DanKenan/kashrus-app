@@ -14,7 +14,7 @@ for (const text of ['Connect database · Step 1 of 3', 'Choose where your data l
 await sheet.click('Google Sheets'); assert.ok(sheet.find(e => e.type === 'button' && String(e.props.children).includes('Continue'))[0].props.disabled); assert.match(sheet.html(), /aria-checked="true"/); assert.match(sheet.html(), /bg-gold-deep text-paper/); assert.match(sheet.html(), /lucide-check/);
 await sheet.click('Upload a file'); await sheet.click('Continue'); assert.match(sheet.html(), /accept=".csv,.xlsx"/); assert.doesNotMatch(sheet.html(), /\bXLS\b|placeholder=/); assert.match(sheet.html(), /One-time copy — not kept up to date/);
 const summary = mount(SourcesForm, { ...props, connection: { sourceType: 'google_sheets', fileName: 'List', access: 'read', counts: { companies: 214, ingredients: 1380, products: 2 } } }); await summary.render(); for (const text of ['Your connected sources', 'Everything is working', '214 companies · 1,380 ingredients', 'Change access', 'Change matching', 'Change source', 'Disconnect']) assert.ok(summary.text().includes(text), text); await summary.click('Disconnect'); assert.match(summary.html(), /Disconnecting stops reading. Your reports stay in the app./);
-const mapping = mount(MappingStep, { initial: emptyMapping(), guessed: [], tables: [], samples: {}, busy: false, onBack() {}, onSave() {} }); await mapping.render(); for (const text of ['Match your columns', 'Company information', 'Company name', 'Company pays (yearly) (optional)', 'Mashgiach supervision fee (per visit) (optional)', 'What the company pays the agency each year.', 'What the mashgiach is paid for each visit.', 'Save matching →']) assert.ok(mapping.text().includes(text), text);
+const mapping = mount(MappingStep, { initial: emptyMapping(), guessed: [], tables: [], samples: {}, busy: false, onBack() {}, onSave() {} }); await mapping.render(); for (const text of ['Match your columns', 'Companies table', 'Company name', 'Company pays (yearly) (optional)', 'Mashgiach supervision fee (per visit) (optional)', 'What the company pays the agency each year.', 'What the mashgiach is paid for each visit.', 'Next: Split Factories & Food Service →']) assert.ok(mapping.text().includes(text), text);
 for (const path of fs.readdirSync('src/components').filter(n => /mashgiach/i.test(n))) assert.doesNotMatch(fs.readFileSync(`src/components/${path}`, 'utf8'), /SourcesSheet|MappingStep|sourcesSetup|SourceCompanyEditor/);
 for (const directory of ['src/components', 'src/lib']) { const scan = dir => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const path = `${dir}/${entry.name}`; if (entry.isDirectory()) scan(path); else if (/\.[jt]sx?$/.test(path)) assert.doesNotMatch(fs.readFileSync(path, 'utf8'), /(?:\.\s*(?:apiKey|refreshToken|clientSecret)\b|\[\s*['"](?:apiKey|refreshToken|clientSecret)['"]\s*\])/, path); } }; scan(directory); }
 console.log('sources required copy, selected fill/check, unavailable continue, upload formats, role isolation and private responses: OK');
@@ -64,6 +64,9 @@ const expanded = mount(MappingStep, { initial: completedMapping, sheetsEditing: 
   ], onBack() {}, onSave(value) { sheetMapping = value; },
 });
 await expanded.render();
+for (const section of ['ingredients', 'products']) {
+  await expanded.click(e => e.props['aria-controls']?.endsWith(`-${section}-columns`));
+}
 async function chooseColumn(key, value) {
   expanded.find(e => e.type === 'select' && e.props.id?.endsWith('-' + key))[0].props.onChange({ target: { value } });
   await expanded.render();
@@ -71,12 +74,13 @@ async function chooseColumn(key, value) {
 await chooseColumn('ingredients.expiresOn','Expiry');
 await chooseColumn('products.code','Barcode');
 await chooseColumn('products.symbolRequired','Printed symbol');
-expanded.find(e => e.type === 'input' && e.props.maxLength === 200)[1].props.onChange({ target: { value: 'Lot reference' } });
+expanded.find(e => e.type === 'input' && e.props.maxLength === 200)[0].props.onChange({ target: { value: 'Lot reference' } });
 await expanded.render();
-await expanded.click('Add field',1);
+await expanded.click('Add field',0);
 await chooseColumn('ingredients.Lot reference','Lot');
 expanded.find(e => e.type === 'select' && !e.props.id && !e.props.disabled)[0].props.onChange({ currentTarget: { value: 'text' } });
 await expanded.render();
+await expanded.click('Next: Split Factories & Food Service →');
 await expanded.submit();
 assert.equal(sheetMapping.ingredients.expiresOn,'Expiry');
 assert.equal(sheetMapping.ingredients['Lot reference'],'Lot');

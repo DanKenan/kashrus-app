@@ -16,9 +16,80 @@ export function providerNote(provider: Provider, setUp: boolean) { return !setUp
 export function tileState(provider: Provider, selected: Provider | null, setUp: boolean) { return { selected: provider === selected, disabled: !setUp, note: providerNote(provider, setUp) }; }
 export function canEdit(role: string, connection: SourceConnection | null) { return role === 'admin' && connection?.canWrite === true && connection.access === 'readwrite' && connection.sourceType === 'supabase'; }
 export function mappingBadge(guessed: boolean) { return guessed ? 'Guessed' : 'Check'; }
+const typeKey = (value: string) => value.trim().toLowerCase();
+
+export function uniqueTypes(values: string[]): string[] {
+  const seen = new Set<string>();
+  return values.map(value => value.trim()).filter(value => {
+    const key = typeKey(value);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function assignChip(mapping: SourceMapping, value: string, target: 'factoryValues' | 'foodServiceValues'): SourceMapping {
+  const key = typeKey(value);
+  if (!key) return mapping;
   const other = target === 'factoryValues' ? 'foodServiceValues' : 'factoryValues';
-  return { ...mapping, companies: { ...mapping.companies, [target]: [...new Set([...(mapping.companies[target] || []), value])], [other]: (mapping.companies[other] || []).filter(v => v !== value) } };
+  return { ...mapping, companies: {
+    ...mapping.companies,
+    [target]: uniqueTypes([...(mapping.companies[target] || []), value]),
+    [other]: uniqueTypes((mapping.companies[other] || []).filter(entry => typeKey(entry) !== key)),
+  } };
+}
+
+// Preserves the server's open default-Factory behavior when no explicit factoryValues allowlist is active.
+export function assignTypeRule(mapping: SourceMapping, value: string, target: 'factoryValues' | 'foodServiceValues'): SourceMapping {
+  const key = typeKey(value);
+  if (!key) return mapping;
+  if (target === 'foodServiceValues') return assignChip(mapping, value, 'foodServiceValues');
+  const existingFactories = uniqueTypes(mapping.companies.factoryValues || []);
+  if (existingFactories.length) return assignChip(mapping, value, 'factoryValues');
+  const nextFood = uniqueTypes((mapping.companies.foodServiceValues || []).filter(entry => typeKey(entry) !== key));
+  return { ...mapping, companies: {
+    ...mapping.companies,
+    ...(mapping.companies.factoryValues ? { factoryValues: [] } : {}),
+    ...(mapping.companies.foodServiceValues || nextFood.length ? { foodServiceValues: nextFood } : {}),
+  } };
+}
+
+type TypeValueCount = { value: string; count: number; target: 'factory' | 'food_service' };
+
+export function typeValueCounts(samples: Samples, mapping: SourceMapping, extraValues: string[] = []): TypeValueCount[] {
+  const { table, type, factoryValues = [], foodServiceValues = [] } = mapping.companies;
+  const foodKeys = new Set(foodServiceValues.map(typeKey));
+  const counts = new Map<string, TypeValueCount>();
+  function record(raw: string, count: number) {
+    const value = raw.trim();
+    if (!value) return;
+    const key = typeKey(value);
+    const existing = counts.get(key);
+    if (existing) existing.count += count;
+    else counts.set(key, { value, count, target: foodKeys.has(key) ? 'food_service' : 'factory' });
+  }
+  for (const { fields } of samples[table] || []) record((type && fields[type]) || '', 1);
+  const observed = [...counts.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  for (const value of [...factoryValues, ...foodServiceValues, ...extraValues]) record(value, 0);
+  return [...observed, ...[...counts.values()].filter(row => row.count === 0)];
+}
+
+type SampleVenue = { id: string; name: string; type: string };
+export function classifySampleVenues(samples: Samples, mapping: SourceMapping) {
+  const { table, name, type, factoryValues = [], foodServiceValues = [] } = mapping.companies;
+  const foodKeys = new Set(foodServiceValues.map(typeKey));
+  const factoryKeys = new Set(factoryValues.map(typeKey));
+  const rows = samples[table] || [];
+  const factories: (SampleVenue & { reason: 'rule' | 'default' })[] = [];
+  const foodService: (SampleVenue & { reason: 'rule' })[] = [];
+  for (const { id, fields } of rows) {
+    const rawType = (type && fields[type]) || '';
+    const key = typeKey(rawType);
+    const venue = { id, name: fields[name]?.trim() || 'Untitled venue', type: rawType };
+    if (foodKeys.has(key)) foodService.push({ ...venue, reason: 'rule' });
+    else factories.push({ ...venue, reason: factoryKeys.has(key) ? 'rule' : 'default' });
+  }
+  return { total: rows.length, factories, foodService };
 }
 import { parseMoney } from './sourceAmount.ts';
 export function money(value: unknown) { const amount = parseMoney(value); return amount !== undefined ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(amount) ? 0 : 2 }).format(amount) : ''; }

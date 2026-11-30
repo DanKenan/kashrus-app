@@ -5,6 +5,8 @@ import type { FoodData, PlaceKind } from '../lib/foodService';
 import { Check, ChevronDown, Plus, X } from 'lucide-react';
 import { emptyMapping, mappingReady, sourceRequest, type AirtableField, type EntityMapping, type MappingIssue, type RelationshipMapping, type SourceConnection, type SourceMapping, type SourceTable } from '../lib/sources';
 
+import { assignTypeRule, classifySampleVenues, typeValueCounts, uniqueTypes } from '../lib/sourcesSetup';
+
 export const sourceButton = 'pressable min-h-11 rounded-lg border border-line-control bg-surface px-3 text-base font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50';
 const helpButton = 'pressable inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-control bg-surface text-base font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50';
 const removeButton = 'pressable min-h-11 shrink-0 rounded-md px-2 text-sm text-ink-soft hover:bg-sunken focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50';
@@ -25,6 +27,69 @@ const groups = sourceMatchingFields;
 const sectionTabs = { companies: 'Companies', ingredients: 'Schedule A', products: 'Schedule B' } as const;
 const mappingGroups = Object.keys(groups) as (keyof typeof groups)[];
 const commaList = (value: string) => value.split(',').map(s => s.trim()).filter(Boolean);
+export function splitBar(factories: number, foodService: number) {
+  const total = factories + foodService;
+  const factoryPct = total ? (factories / total) * 100 : 0;
+  const foodPct = total ? 100 - factoryPct : 0;
+  return <>
+    <div aria-hidden="true" className="flex h-2.5 w-full overflow-hidden rounded-full bg-sunken">
+      <span className="bg-gold-deep" style={{ width: `${factoryPct}%` }} />
+      <span className="bg-info-deep" style={{ width: `${foodPct}%` }} />
+    </div>
+    <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-x-2 text-sm font-semibold">
+      <span className="text-gold-ink"><span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 rounded-full bg-gold-deep" />{`${factories} ${factories === 1 ? 'Factory' : 'Factories'}`}</span>
+      <span className="text-info"><span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 rounded-full bg-info-deep" />{`${foodService} Food Service`}</span>
+    </div>
+  </>;
+}
+
+type TypeTarget = 'factoryValues' | 'foodServiceValues';
+const typeTargets = [['factoryValues', 'Factory'], ['foodServiceValues', 'Food Svc']] as const;
+const activeKindClass = { factory: 'bg-gold-deep text-paper', food_service: 'bg-info-deep text-paper' };
+
+export function typeToggle(label: string, target: TypeTarget, onChange: (target: TypeTarget) => void, rowValue?: string) {
+  return <div role="group" aria-label={label} className="inline-flex gap-1 rounded-lg bg-sunken p-1">
+    {typeTargets.map(([value, text]) => <button type="button" key={value} aria-pressed={target === value}
+      aria-label={rowValue === undefined ? text : `${rowValue}: ${text}`}
+      className={`pressable min-h-11 rounded-md px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-gold ${target === value ? activeKindClass[value === 'factoryValues' ? 'factory' : 'food_service'] : 'text-ink-soft'}`}
+      onClick={() => onChange(value)}>{text}</button>)}
+  </div>;
+}
+
+export function typeAssignments(rows: ReturnType<typeof typeValueCounts>, onChange: (value: string, target: TypeTarget) => void, showCounts = true) {
+  return <div className="divide-y divide-line">
+    {rows.map(row => <div key={row.value} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0 break-words">
+        <span className="text-base font-semibold text-ink">{row.value}</span>
+        {showCounts && <> <span className="text-sm text-ink-soft">({row.count || 'custom'})</span></>}
+      </div>
+      {typeToggle(`Assign ${row.value}`, row.target === 'factory' ? 'factoryValues' : 'foodServiceValues', target => onChange(row.value, target), row.value)}
+    </div>)}
+  </div>;
+}
+
+const plainTypeText = (values: string[] = []) => uniqueTypes(values).filter(value => !value.includes(',')).join(', ');
+const commaTypeItems = (values: string[] = []) => uniqueTypes(values).filter(value => value.includes(','));
+const mergedTypeList = (text: string, commaItems: string[]) => uniqueTypes([...commaList(text), ...commaItems]);
+
+function updateTypeLists(
+  mapping: SourceMapping,
+  value: string,
+  target: TypeTarget,
+  setFactoryText: (value: string) => void,
+  setFoodText: (value: string) => void,
+  setFactoryComma: (values: string[]) => void,
+  setFoodComma: (values: string[]) => void,
+) {
+  const { companies } = assignTypeRule(mapping, value, target);
+  const nextFactory = companies.factoryValues ?? [];
+  const nextFood = companies.foodServiceValues ?? [];
+  setFactoryText(plainTypeText(nextFactory));
+  setFactoryComma(commaTypeItems(nextFactory));
+  setFoodText(plainTypeText(nextFood));
+  setFoodComma(commaTypeItems(nextFood));
+}
+
 const builtinKeys = (group: keyof typeof groups): string[] => [...builtinFieldKeys[group], ...(group === 'products' ? [] : ['locAttachment'])];
 const settingsKeys = ['factoryValues', 'foodServiceValues', 'valueAssignments', 'group1Values', 'hidden'];
 // A custom label that matches a built-in key, a settings key, or a built-in
@@ -96,8 +161,12 @@ export function SourceConnectForm({ connection, onClose, onSaved }: Props) {
     return () => { active = false; };
   }, [valueSearch]);
   const [guessed, setGuessed] = useState<Record<string, number>>({});
-  const [foodServiceValues, setFoodServiceValues] = useState((connection.mapping?.companies.foodServiceValues || []).join(', '));
-  const [factoryValues, setFactoryValues] = useState((connection.mapping?.companies.factoryValues || []).join(', '));
+  const [foodServiceValues, setFoodServiceValues] = useState(() => plainTypeText(connection.mapping?.companies.foodServiceValues));
+  const [foodServiceComma, setFoodServiceComma] = useState<string[]>(() => commaTypeItems(connection.mapping?.companies.foodServiceValues));
+  const [factoryValues, setFactoryValues] = useState(() => plainTypeText(connection.mapping?.companies.factoryValues));
+  const [factoryComma, setFactoryComma] = useState<string[]>(() => commaTypeItems(connection.mapping?.companies.factoryValues));
+  const effectiveFactoryValues = mergedTypeList(factoryValues, factoryComma);
+  const effectiveFoodServiceValues = mergedTypeList(foodServiceValues, foodServiceComma);
   const [group1Values, setGroup1Values] = useState((connection.mapping?.group1Values || ['Group 1']).join(', '));
   const [busy, setBusy] = useState<'test' | 'save' | null>(null);
   const [message, setMessage] = useState('');
@@ -217,7 +286,7 @@ export function SourceConnectForm({ connection, onClose, onSaved }: Props) {
         if (result.guess?.mapping) {
           const suggestion = { ...emptyMapping(), ...result.guess.mapping };
           const next = connection.mapping ? {
-            ...mapping, companies: { ...mapping.companies, factoryValues: commaList(factoryValues), ...(foodServiceValues || mapping.companies.foodServiceValues ? { foodServiceValues: commaList(foodServiceValues) } : {}) },
+            ...mapping, companies: { ...mapping.companies, factoryValues: effectiveFactoryValues, ...(effectiveFoodServiceValues.length || mapping.companies.foodServiceValues ? { foodServiceValues: effectiveFoodServiceValues } : {}) },
             ingredients: { ...mapping.ingredients }, products: { ...mapping.products }, group1Values: commaList(group1Values),
           } : suggestion;
           const filled: Record<string, number> = {};
@@ -236,7 +305,7 @@ export function SourceConnectForm({ connection, onClose, onSaved }: Props) {
             for (const field of removed[group] || []) delete (next[group] as unknown as Record<string, unknown>)[field];
           }
           if (!next.group1Values.length) next.group1Values = suggestion.group1Values;
-          setFoodServiceValues((next.companies.foodServiceValues || []).join(', ')); setMapping(next); setFactoryValues((next.companies.factoryValues || []).join(', '));
+          setFoodServiceValues(plainTypeText(next.companies.foodServiceValues)); setFoodServiceComma(commaTypeItems(next.companies.foodServiceValues)); setMapping(next); setFactoryValues(plainTypeText(next.companies.factoryValues)); setFactoryComma(commaTypeItems(next.companies.factoryValues));
           setGroup1Values(next.group1Values.join(', '));
           setGuessed(filled);
         } else setGuessed({});
@@ -250,7 +319,7 @@ export function SourceConnectForm({ connection, onClose, onSaved }: Props) {
         const reserved = mappingGroups.flatMap(group => reservedMapped(group).map(label => `${label} (${sectionName(group)})`));
         if (reserved.length) { setError(`A field name that is already used cannot hold a column: ${reserved.join(', ')}.`); return; }
         const merged = withDrafts(mapping);
-        await sourceRequest('/api/sources/connection', 'PUT', { ...payload(), access, group1Label: group1Label.trim(), mapping: { ...merged, companies: { ...merged.companies, factoryValues: commaList(factoryValues), ...(foodServiceValues || merged.companies.foodServiceValues ? { foodServiceValues: commaList(foodServiceValues) } : {}) }, group1Values: commaList(group1Values), ...(removed.companies.length || removed.ingredients.length || removed.products.length ? { hidden: removed } : {}) } });
+        await sourceRequest('/api/sources/connection', 'PUT', { ...payload(), access, group1Label: group1Label.trim(), mapping: { ...merged, companies: { ...merged.companies, factoryValues: effectiveFactoryValues, ...(effectiveFoodServiceValues.length || merged.companies.foodServiceValues ? { foodServiceValues: effectiveFoodServiceValues } : {}) }, group1Values: commaList(group1Values), ...(removed.companies.length || removed.ingredients.length || removed.products.length ? { hidden: removed } : {}) } });
         setApiKey(''); onSaved(); onClose();
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn't save. Try again."); }
@@ -363,7 +432,7 @@ export function SourceConnectForm({ connection, onClose, onSaved }: Props) {
   };
   const preview = (group: keyof typeof groups) => {
     const merged = withDrafts(mapping);
-    const data = previewRows(samples || {}, { ...merged, companies: { ...merged.companies, factoryValues: commaList(factoryValues), ...(foodServiceValues || merged.companies.foodServiceValues ? { foodServiceValues: commaList(foodServiceValues) } : {}) }, group1Values: commaList(group1Values) }, group, group1Label.trim() || 'Group 1');
+    const data = previewRows(samples || {}, { ...merged, companies: { ...merged.companies, factoryValues: effectiveFactoryValues, ...(effectiveFoodServiceValues.length || merged.companies.foodServiceValues ? { foodServiceValues: effectiveFoodServiceValues } : {}) }, group1Values: commaList(group1Values) }, group, group1Label.trim() || 'Group 1');
     return <div className="min-w-0 space-y-2">
       <h4 className="text-sm font-semibold">Preview</h4>
       {!samples ? <p className="text-sm text-ink-soft">Press Test connection to see a preview.</p> : !data.rows.length ? <p className="text-sm text-ink-soft">No sample rows for this table.</p> : <div role="region" aria-label={`${group} preview`} tabIndex={0} className="max-w-full overflow-x-auto rounded-lg border border-line">
@@ -373,6 +442,12 @@ export function SourceConnectForm({ connection, onClose, onSaved }: Props) {
     </div>;
   };
   const uses: Parameters<typeof summarizeValues>[0] = [];
+  const splitMapping = { ...mapping, companies: {
+    ...mapping.companies, factoryValues: effectiveFactoryValues, foodServiceValues: effectiveFoodServiceValues,
+  } };
+  const split = classifySampleVenues(samples ?? {}, splitMapping);
+  const typeRows = typeValueCounts(samples ?? {}, splitMapping);
+
   if (samples) for (const group of ['ingredients', 'products'] as const) {
     const config = mapping[group];
     for (const column of new Set([config.certification, config.status, config.agency].filter(Boolean)))
@@ -475,6 +550,12 @@ export function SourceConnectForm({ connection, onClose, onSaved }: Props) {
                 </>}
               </div>
               {group === 'companies' && <>
+                <fieldset disabled={!!busy} className="space-y-3 rounded-xl border border-line bg-surface p-4">
+                  <h4 className="text-base font-semibold text-ink">Factories vs Food Service</h4>
+                  {split.total > 0 && splitBar(split.factories.length, split.foodService.length)}
+                  {typeRows.length > 0 && typeAssignments(typeRows, (value, target) => updateTypeLists(splitMapping, value, target, setFactoryValues, setFoodServiceValues, setFactoryComma, setFoodServiceComma))}
+                  <p className="text-sm text-ink-soft">Unmatched or blank types default to Factory — you can override any venue anytime.</p>
+                </fieldset>
                 <div><label htmlFor={`${id}-types`} className="block text-sm text-ink-soft">Which types are factories</label><input id={`${id}-types`} name="factoryValues" className={fieldClass} value={factoryValues} disabled={!!busy} onChange={e => setFactoryValues(e.target.value)} /></div>
                 <label className="block text-sm text-ink-soft">Which types are food service places<input name="foodServiceValues" className={fieldClass} value={foodServiceValues} disabled={!!busy} onChange={e => setFoodServiceValues(e.target.value)} /></label>
               </>}
@@ -540,8 +621,12 @@ const defaultPlaceKind = (venue: PickerVenue) => venue.typeMatched ? 'food_servi
 export function FlexibleAirtableWizard({ connection, onSaved, onClose }: Props) {
   const [baseId, setBaseId] = useState(connection.baseId ?? '');
   const [apiKey, setApiKey] = useState('');
-  const [factoryValues, setFactoryValues] = useState((connection.mapping?.companies?.factoryValues ?? []).join(', '));
-  const [foodServiceValues, setFoodServiceValues] = useState((connection.mapping?.companies?.foodServiceValues ?? []).join(', '));
+  const [factoryValues, setFactoryValues] = useState(() => plainTypeText(connection.mapping?.companies?.factoryValues));
+  const [factoryComma, setFactoryComma] = useState<string[]>(() => commaTypeItems(connection.mapping?.companies?.factoryValues));
+  const [foodServiceValues, setFoodServiceValues] = useState(() => plainTypeText(connection.mapping?.companies?.foodServiceValues));
+  const [foodServiceComma, setFoodServiceComma] = useState<string[]>(() => commaTypeItems(connection.mapping?.companies?.foodServiceValues));
+  const effectiveFactoryValues = mergedTypeList(factoryValues, factoryComma);
+  const effectiveFoodServiceValues = mergedTypeList(foodServiceValues, foodServiceComma);
   const [tables, setTables] = useState<SourceTable[]>([]);
   const [access, setAccess] = useState<'read' | 'readwrite'>('read');
   const [entities, setEntities] = useState<EntityMapping[]>(connection.mapping?.entities ?? []);
@@ -568,7 +653,7 @@ export function FlexibleAirtableWizard({ connection, onSaved, onClose }: Props) 
   const payload = () => ({ sourceType: 'airtable', baseId: baseId.trim(), ...(apiKey.trim() && { apiKey: apiKey.trim() }) });
   const mapping = (): SourceMapping => ({ ...emptyMapping(), version: 2, entities, relationships: relations,
     companies: { ...emptyMapping().companies,
-      factoryValues: commaList(factoryValues), foodServiceValues: commaList(foodServiceValues),
+      factoryValues: effectiveFactoryValues, foodServiceValues: effectiveFoodServiceValues,
     },
     group1Values: connection.mapping?.group1Values ?? ['Group 1'] });
   async function loadVenues(saved?: SourceConnection) {
@@ -671,6 +756,13 @@ export function FlexibleAirtableWizard({ connection, onSaved, onClose }: Props) 
   const selectClass = mappingFieldClass + ' block';
   const card = 'min-w-0 space-y-3 rounded-lg border border-line p-4';
   const company = entities.find(entity => entity.kind === 'company');
+  const typeField = tableFor('company')?.fields?.find(field => field.id === company?.fields.type?.fieldId);
+  const typeChoices = typeField?.type === 'singleSelect' ? typeField.options?.choices ?? [] : [];
+  const splitMapping = mapping();
+  const typeRows = typeValueCounts({}, splitMapping, typeChoices.map(choice => choice.name));
+  const step3Counts = { factory: 0, food_service: 0 };
+  for (const venue of venues ?? []) step3Counts[picks.get(venue.id) ?? venue.currentKind]++;
+
   const shownVenues = venues?.filter(venue => venue.name.toLowerCase().includes(query.trim().toLowerCase())) ?? [];
   const allShownSelected = shownVenues.length > 0 && shownVenues.every(venue => selected.has(venue.id));
   const chooseKind = (ids: Iterable<string>, choice: PlaceKind) =>
@@ -756,6 +848,11 @@ export function FlexibleAirtableWizard({ connection, onSaved, onClose }: Props) 
             <p>{airtableMappingCopy.missing('Contacts')}</p>
           </>}
           {step === 2 && !preview && company?.fields.type && <section className={card}>
+            <h4 className="text-base font-semibold text-ink">Factories vs Food Service</h4>
+            <p className="text-sm text-ink-soft">Unmatched or blank types default to Factory — you can refine individual venues on the next step.</p>
+            {typeRows.length > 0 && <fieldset disabled={busy}>
+              {typeAssignments(typeRows, (value, target) => updateTypeLists(splitMapping, value, target, setFactoryValues, setFoodServiceValues, setFactoryComma, setFoodServiceComma), false)}
+            </fieldset>}
             <label className="block">Which types are factories<input name="factoryValues" className={fieldClass}
               value={factoryValues} onChange={event => setFactoryValues(event.target.value)} /></label>
             <label className="block">Which types are food service places<input name="foodServiceValues" className={fieldClass}
@@ -800,6 +897,10 @@ export function FlexibleAirtableWizard({ connection, onSaved, onClose }: Props) 
           {step === 3 && <>
             <p>Choose whether each venue is a factory or a food service place. The type from Airtable fills in a starting choice for each venue, and you can change any venue here.</p>
             {venues && (venues.length ? <>
+              <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
+                <h4 className="text-base font-semibold text-ink">Live split preview ({venues.length} {venues.length === 1 ? 'venue' : 'venues'})</h4>
+                {splitBar(step3Counts.factory, step3Counts.food_service)}
+              </section>
               <input type="search" aria-label="Search venues by name" placeholder="Search venues by name" className={fieldClass}
                 value={query} onChange={event => setQuery(event.target.value)} />
               <label className="flex min-h-11 items-center gap-2">
@@ -825,7 +926,7 @@ export function FlexibleAirtableWizard({ connection, onSaved, onClose }: Props) 
                     </label>
                     <p className="break-words text-ink-soft">{`Starting choice: ${placeKindLabel[defaultPlaceKind(venue)]}, from the type `}<bdi>{venue.type || '—'}</bdi>.</p>
                     <div className="flex flex-wrap gap-2">
-                      {(['factory', 'food_service'] as const).map(choice => <button type="button" key={choice} className={sourceButton}
+                      {(['factory', 'food_service'] as const).map(choice => <button type="button" key={choice} className={`pressable min-h-11 rounded-lg border border-line-control px-3 text-base font-semibold focus-visible:ring-2 focus-visible:ring-gold ${pick === choice ? activeKindClass[choice] : 'bg-surface text-ink'}`}
                         aria-pressed={pick === choice} onClick={() => chooseKind([venue.id], choice)}>
                         <span className="inline-flex items-center gap-2">{pick === choice && <Check aria-hidden="true" className="size-4" />}{placeKindLabel[choice]}</span>
                       </button>)}
