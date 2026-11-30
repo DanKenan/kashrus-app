@@ -4,7 +4,7 @@ import React from 'react';
 import { mount } from './lib/mini-render.mjs';
 import { FactoriesScreen } from '../../src/components/FactoriesScreen.tsx';
 import { FactoryItemsCatalog } from '../../src/components/FactoryItemsCatalog.tsx';
-import { FactoryVisitScreen } from '../../src/components/FactoryVisitScreen.tsx';
+import { FactoryVisitScreen, SourceText } from '../../src/components/FactoryVisitScreen.tsx';
 import { draftKey, newDraft, readOutbox, saveDraft, setMark, visitScope } from '../../src/lib/inspectionVisit.ts';
 
 const names = ['Valley Kitchen', 'Hill Bakery', 'Cedar Mills', 'Oak Grove Dairy'];
@@ -165,7 +165,8 @@ globalThis.fetch = async url => {
 };
 const visit = await mount(FactoryVisitScreen, { ...props, userId: 'Eli', agencyId: 'Moshe' }).render();
 const visitTab = key => visit.click(element => element.props.role === 'tab' && element.props.id.endsWith(`-${key}-tab`));
-assert.match(visit.text(), /Resume draft 2 marked · 1 alert · Saved on this phone/);
+assert.match(visit.text(), /Resume draft/);
+assert.match(visit.text(), /2 marked · 1 alert · Saved on this phone/);
 assert.ok(visit.text().indexOf(names[0]) < visit.text().indexOf(names[1]));
 await visit.click('Overdue (1)');
 assert.match(visit.text(), /Overdue 6d/);
@@ -304,6 +305,22 @@ for (const [label, connResp] of [
   } finally {
     localStorage.setItem = origSet;
   }
+}
+
+
+// --- Visual polish pass regression checks (deduped statusRaw, 390px Grid fit, single-line controls) ---
+{
+  const dupItem = { id: 'dup-1', name: 'Pure Vanilla Extract', brand: 'PureCo', code: 'VE-204', agency: 'OU', certificationRaw: '', statusRaw: 'Pareve', dpm: 'pareve', group1: false };
+  const s = await mount(SourceText, { item: dupItem, kind: 'ingredient' }).render();
+  assert.equal((s.text().match(/Pareve/g) || []).length, 1, 'SourceText must not repeat Pareve when statusRaw duplicates dpm');
+  const dupDe = { ...dupItem, id: 'dup-2', statusRaw: 'DE', dpm: 'dairy_equipment' };
+  const sDe = await mount(SourceText, { item: dupDe, kind: 'ingredient' }).render();
+  assert.equal((sDe.text().match(/\bDE\b/g) || []).length, 1, 'SourceText must not repeat DE when statusRaw duplicates dairy_equipment');
+  const cat = await mount(FactoryItemsCatalog, { items: [{ id: 'g1', name: 'Pure Vanilla Extract', dpm: 'pareve', statusRaw: 'Pareve', certifyingAgency: 'OU', expiresOn: '2026-12-15' }], label: 'ingredients' }).render();
+  assert.equal((cat.text().match(/Pareve/g) || []).length, 1, 'Catalog card must not repeat Pareve');
+  await cat.click('Grid');
+  assert.doesNotMatch(cat.html(), /min-w-xl/, 'Grid table must not force 576px min-w-xl overflow on 390px mobile');
+  assert.match(cat.html(), /table-fixed/, 'Grid table uses table-fixed for clean 390px column sizing');
 }
 
 console.log('Factories redesign: hub, catalog, visit picker, checklist, review and draft flush passed.');

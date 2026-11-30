@@ -6,7 +6,7 @@ import { FeesAccountantSettings } from './FeesAccountantSettings';
 import { PayScreen } from './PayScreen';
 import { yearlyVisits } from '../lib/fees';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FactoryItemsCatalog, renderSegmentedTabs, catalogButton, catalogInput, dueAccent, dueRank, matchesFields, pill, type CatalogItem } from './FactoryItemsCatalog';
+import { FactoryItemsCatalog, renderSearchField, filterPillClass, renderSegmentedTabs, dueAccent, dueRank, matchesFields, pill, type CatalogItem } from './FactoryItemsCatalog';
 import { InspectionReportDetail, InspectionReportsInbox } from './InspectionReportsInbox';
 import { VisitScheduleEditor } from './VisitScheduleEditor';
 import { useVisitFocus, renderVisitDuePill, VisitSheet, visitRequest, visitTime } from './FactoryVisitScreen';
@@ -212,9 +212,9 @@ export function FactoriesScreen({ isOpen: requestedOpen, onClose: requestedClose
   const scheduleSections = sheetSections?.filter(section => section !== 'companies') ?? [];
   const selectedTab = tab === 'settings' && role !== 'admin' ? 'companies' : tab;
   const tabs = [
-    { key: 'companies' as const, label: <>Companies <span className="rounded-full bg-sunken px-1.5 py-0.5 text-xs text-ink-soft">{companyGroups.All.length}</span></> },
-    { key: 'reports' as const, label: <>Reports {recentReports && <span aria-label={reportStats.followUps ? 'Recent reports needing follow-up' : 'Recent reports'}
-      className={`${pill} ${reportStats.followUps ? 'bg-warn-bg text-warn' : 'bg-sunken text-ink-soft'}`}>{reportStats.followUps || recentReports.length}</span>}</> },
+    { key: 'companies' as const, label: <span className="inline-flex items-center justify-center gap-1">Companies <span className="rounded-full bg-sunken px-1.5 py-0.5 text-xs font-medium text-ink-soft tabular-nums">{companyGroups.All.length}</span></span> },
+    { key: 'reports' as const, label: <span className="inline-flex items-center justify-center gap-1">Reports {recentReports && <span aria-label={reportStats.followUps ? 'Recent reports needing follow-up' : 'Recent reports'}
+      className={`${pill} tabular-nums ${reportStats.followUps ? 'bg-bad-bg text-bad' : 'bg-sunken text-ink-soft'}`}>{reportStats.followUps || recentReports.length}</span>}</span> },
     ...(role === 'admin' ? [{ key: 'settings' as const, label: 'Settings' }] : []),
   ];
   const editingCompany = editing ? scheduleById.get(editing) : undefined;
@@ -223,11 +223,11 @@ export function FactoriesScreen({ isOpen: requestedOpen, onClose: requestedClose
   }
   if (!isOpen) return null;
   return <div ref={root} role="dialog" aria-modal="true" aria-label="Factories" className="fixed inset-0 z-50 overflow-y-auto bg-paper text-ink" data-factories>
-    <div className="mx-auto max-w-2xl space-y-6 px-4 pt-4 pb-24">
-      <header className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-label="Close" onClick={onClose} className={`${sourceButton} flex h-11 w-11 shrink-0 items-center justify-center px-0`}><X aria-hidden="true" className="h-5 w-5" /></button>
-        <h2 className="min-w-0 flex-1 text-2xl font-semibold">Factories</h2>
-        {role === 'admin' && <button type="button" onClick={addCompany} className="pressable inline-flex min-h-12 items-center gap-2 rounded-xl bg-gold-deep px-4 text-base font-semibold text-paper focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2"><Plus aria-hidden="true" className="h-5 w-5" />Add company</button>}
+    <div className="mx-auto max-w-2xl space-y-3.5 px-4 pt-3 pb-24">
+      <header className="flex items-center gap-2.5">
+        <button type="button" aria-label="Close" onClick={onClose} className={`${sourceButton} flex h-10 w-10 shrink-0 items-center justify-center rounded-xl px-0`}><X aria-hidden="true" className="h-5 w-5" /></button>
+        <h2 className="min-w-0 flex-1 truncate text-xl font-bold">Factories</h2>
+        {role === 'admin' && <button type="button" onClick={addCompany} className="pressable inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-gold-deep px-3.5 py-2 text-sm font-semibold text-paper focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2"><Plus aria-hidden="true" className="h-4 w-4" />Add company</button>}
       </header>
       {renderSegmentedTabs({ id, label: 'Factories sections', selected: selectedTab, onSelect: setTab, tabs })}
       {tabs.filter(({ key }) => key !== selectedTab).map(({ key }) => <div key={key} {...panelProps(key)} hidden />)}
@@ -252,13 +252,13 @@ export function FactoriesScreen({ isOpen: requestedOpen, onClose: requestedClose
           </li>)}
         </ul> : <p className="text-ink-soft">No visit reports yet</p>}
       </section>}
-      {selectedTab === 'companies' && <section {...panelProps('companies')} className="space-y-4">
+      {selectedTab === 'companies' && <section {...panelProps('companies')} className="space-y-2.5">
         <h3 ref={companiesHeading} tabIndex={-1} id="factory-companies" className="sr-only">Companies</h3>
-        {role === 'coordinator' && <p className="text-base text-ink-soft">Showing the companies assigned to you.</p>}
-        <input type="search" dir="auto" className={catalogInput} aria-label="Search companies" placeholder="Search companies…" value={query} onChange={event => setQuery(event.target.value)} />
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Company filters">
+        {role === 'coordinator' && <p className="text-sm text-ink-soft">Showing the companies assigned to you.</p>}
+        {renderSearchField({ 'aria-label': 'Search companies', placeholder: 'Search companies, brands, plants…', value: query, onChange: event => setQuery(event.target.value) })}
+        <div className="flex items-center gap-1.5 overflow-x-auto py-1" role="group" aria-label="Company filters">
           {(['All', 'Overdue', 'Due soon', 'Archived'] as const).filter(key => key !== 'Archived' || role === 'admin').map(key =>
-            <button key={key} type="button" className={catalogButton} aria-pressed={filter === key}
+            <button key={key} type="button" className={filterPillClass(filter === key, key === 'Overdue' ? 'bad' : 'default')} aria-pressed={filter === key}
               onClick={() => { setFilter(key); setMore(null); }}>{`${key} (${companyGroups[key].length})`}</button>)}
         </div>
         {companyChange && <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-ok-bg p-4 text-ok">
@@ -275,26 +275,28 @@ export function FactoriesScreen({ isOpen: requestedOpen, onClose: requestedClose
           const report = reportStats.stats.get(company.id);
           const canFlip = role === 'admin' && !company.archived && !company.removalPending;
           const canSchedule = !company.archived && (role === 'coordinator' || !!row);
-          return <li key={company.id} className={`min-w-0 space-y-2 rounded-xl border border-s-4 border-line bg-surface p-4 ${dueAccent(rank, !!row?.nextDue, report?.followUp)}`}>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 dir="auto" className="min-w-0 break-words text-xl font-semibold">{company.name}</h3>
-              {!company.archived && !company.removalPending && renderVisitDuePill({ row, today: scheduleData?.today, unavailable: role === 'coordinator' && !row })}
+          return <li key={company.id} className={`min-w-0 space-y-1.5 rounded-xl border border-s-4 border-line bg-surface p-3 tactile-1 ${dueAccent(rank, !!row?.nextDue, report?.followUp)}`}>
+            <div className="flex items-start justify-between gap-2">
+              <h3 dir="auto" className="min-w-0 break-words text-base font-bold leading-snug">{company.name}</h3>
+              {!company.archived && !company.removalPending && <span className="shrink-0">{renderVisitDuePill({ row, today: scheduleData?.today, unavailable: role === 'coordinator' && !row })}</span>}
             </div>
-            {(company.brand || company.plant) && <p dir="auto" className="break-words text-ink-soft">{[company.brand, company.plant].filter(Boolean).join(' · ')}</p>}
+            <div className="flex flex-wrap items-center gap-x-1.5 text-xs leading-snug text-ink-soft">
+              {(company.brand || company.plant) && <p dir="auto" className={`break-words ${!company.removalPending ? "after:ms-1.5 after:content-['·']" : ''}`}>{[company.brand, company.plant].filter(Boolean).join(' · ')}</p>}
+              {!company.removalPending && <p>{company.ingredientCount} ingredients · {company.productCount} products</p>}
+            </div>
             {!company.removalPending && <>
-              <p className="text-sm text-ink-soft">{company.ingredientCount} ingredients · {company.productCount} products</p>
-              <p className="text-sm text-ink-soft">Last visit {last && scheduleData ? <>
+              <p className="text-xs leading-snug text-ink-soft">Last visit {last && scheduleData ? <>
                 {displayDate(calendarDate(last.at, scheduleData.timeZone), scheduleData.today)} · <bdi>{last.mashgiachName}</bdi>
               </> : role === 'coordinator' && !row ? <span aria-label="Not loaded yet">—</span> : 'None yet'}
-              {report?.followUp && <span className="font-medium text-warn"> · Needs follow-up</span>}</p>
-              {row?.mute && scheduleData && (row.mute.until === null || row.mute.until >= scheduleData.today) && <p className="text-sm text-ink-soft">Alerts off</p>}
+              {report?.followUp && <span className="font-semibold text-warn"> · Needs follow-up</span>}</p>
+              {row?.mute && scheduleData && (row.mute.until === null || row.mute.until >= scheduleData.today) && <p className="text-xs text-ink-soft">Alerts off</p>}
             </>}
-            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
-              {!company.removalPending && <button type="button" className={sourceButton} onClick={() => setSelectedCompany(company)}>Ingredients &amp; Products</button>}
-              <button type="button" className={sourceButton} title={report ? `${report.count} recent ${report.count === 1 ? 'report' : 'reports'}` : undefined} onClick={() => setReportsOpen({ companyId: company.id, companyName: company.name })}>Reports{report ? ` (${report.count})` : ''}</button>
-              {!company.removalPending && <button type="button" className={sourceButton} onClick={() => setCompanyScreen(company)}>Details ›</button>}
+            <div className={`flex items-center gap-1.5 border-t border-line pt-1 ${company.removalPending || company.archived ? 'flex-wrap' : 'flex-nowrap'}`}>
+              {!company.removalPending && <button type="button" className="pressable relative min-h-8 shrink-0 whitespace-nowrap rounded-lg bg-sunken px-2 py-1.5 text-xs font-semibold text-ink focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-y-1 after:inset-x-0" onClick={() => setSelectedCompany(company)}>Ingredients &amp; Products</button>}
+              <button type="button" className="pressable relative min-h-8 shrink-0 whitespace-nowrap rounded-lg bg-sunken px-2 py-1.5 text-xs font-semibold text-ink focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-y-1 after:inset-x-0" title={report ? `${report.count} recent ${report.count === 1 ? 'report' : 'reports'}` : undefined} onClick={() => setReportsOpen({ companyId: company.id, companyName: company.name })}>Reports{report ? ` (${report.count})` : ''}</button>
+              {!company.removalPending && <button type="button" className="pressable ms-auto flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-1.5 text-xs font-semibold text-ink-soft hover:text-ink focus-visible:ring-2 focus-visible:ring-gold" onClick={() => setCompanyScreen(company)}>Details ›</button>}
               {(canFlip || canSchedule) && <button type="button" aria-label={`More actions for ${company.name}`} aria-expanded={more === company.id}
-                aria-controls={`${id}-actions-${company.id}`} className={`${sourceButton} min-w-11`}
+                aria-controls={`${id}-actions-${company.id}`} className="pressable relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-xs font-semibold text-ink-soft focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-1.5"
                 data-escape-disclosure={more === company.id}
                 onKeyDown={event => { if (event.key === 'Escape' && more === company.id) { event.stopPropagation(); setMore(null); } }}
                 onClick={event => { moreButton.current = event.currentTarget; setMore(more === company.id ? null : company.id); }}>⋯</button>}
@@ -475,12 +477,17 @@ export function CompanyItemsSheet({ company, group1Label, onClose, isAdmin = tru
     </button> : <p className="text-sm text-ink-soft">Editing is unavailable for this source.</p>)}
     <FactoryItemsCatalog<FactoryItem> key={list} items={catalogItems ?? []}
       label={list}
-      details={item => <>
-        {item.certificationRaw && item.certificationRaw.trim() !== item.certifyingAgency?.trim() && <p dir="auto" className="break-words">{item.certificationRaw}</p>}
-        {item.statusRaw && item.statusRaw !== item.dpm && <p dir="auto" className="break-words">{item.statusRaw}</p>}
-        {item.confidence !== undefined && item.confidence < 0.8 && <span className={`${pill} bg-warn-bg text-warn`}>Check</span>}
-        <p>{group1Label}: {item.group1 ? 'Yes' : '—'} {item.group1Source === 'admin' && '(set by admin)'}</p>
-      </>}
+      details={item => {
+        const extraCert = item.certificationRaw && item.certificationRaw.trim() !== item.certifyingAgency?.trim();
+        const lowConf = item.confidence !== undefined && item.confidence < 0.8;
+        const showGroup1 = !!item.group1 || item.group1Source === 'admin';
+        if (!extraCert && !lowConf && !showGroup1) return null;
+        return <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-soft">
+          {extraCert && <span dir="auto" className="break-words">{item.certificationRaw}</span>}
+          {lowConf && <span className={`${pill} bg-warn-bg text-warn`}>Check</span>}
+          {showGroup1 && <span className={`${pill} bg-sunken text-ink-soft`}>{group1Label}: {item.group1 ? 'Yes' : '—'}{item.group1Source === 'admin' ? ' (set by admin)' : ''}</span>}
+        </div>;
+      }}
       actions={isAdmin ? item => <>
         <button type="button" className={sourceButton} disabled={saving !== null} onClick={() => void mark(kind, item, !item.group1)}>
           {saving === `${kind}:${item.id}` ? 'Saving…' : item.group1 ? `Remove ${group1Label}` : `Mark as ${group1Label}`}
@@ -494,22 +501,22 @@ export function CompanyItemsSheet({ company, group1Label, onClose, isAdmin = tru
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim">
     <div ref={root} role="dialog" aria-modal="true" aria-label={title}
       className="flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-t-2xl bg-surface text-ink tactile-4">
-      <header className="shrink-0 px-4 pt-4">
-        <div className="mb-4 flex items-start gap-4">
+      <header className="shrink-0 space-y-2.5 border-b border-line px-4 pt-3.5 pb-3">
+        <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 dir="auto" className="break-words text-2xl font-semibold">{title}</h2>
-            <p id={`${id}-lists`} className="text-sm text-ink-soft">Factory item lists</p>
+            <h2 dir="auto" className="break-words text-xl font-bold leading-snug">{title}</h2>
+            <p id={`${id}-lists`} className="text-xs text-ink-soft">Factory item lists</p>
           </div>
-          <button type="button" aria-label="Close" className={`${sourceButton} h-11 w-11 shrink-0 px-0`} onClick={onClose}>
-            <X aria-hidden="true" className="mx-auto h-5 w-5" />
+          <button type="button" aria-label="Close" className={`${sourceButton} flex h-10 w-10 shrink-0 items-center justify-center rounded-xl px-0`} onClick={onClose}>
+            <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
-        <div role="tablist" aria-labelledby={`${id}-lists`} className="grid grid-cols-2 gap-2 border-b border-line">
+        <div role="tablist" aria-labelledby={`${id}-lists`} className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-sunken p-1">
           {(['ingredients', 'products'] as const).map(key => <button key={key} type="button" role="tab"
             ref={button => { tabButtons.current[key] = button; }} id={`${id}-${key}-tab`} aria-controls={`${id}-${key}`}
             aria-selected={list === key} tabIndex={list === key ? 0 : -1} onClick={() => selectList(key)} onKeyDown={tabKey}
-            className="flex min-h-14 min-w-0 flex-wrap content-center items-center justify-center gap-x-1 rounded-t-lg border border-b-2 border-line-control border-b-transparent px-2 py-2 text-base font-semibold text-ink-soft hover:bg-paper focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-gold active:scale-[0.97] aria-selected:border-b-ink aria-selected:bg-sunken aria-selected:text-ink transition-[transform,background-color] duration-(--dur-fast) ease-shutfey">
-            {itemTabs[key]}{items?.connectedLists?.[key] !== false && counts[key] !== undefined && <span className="text-sm font-medium text-ink-soft tnum">{`(${counts[key]})`}</span>}
+            className="flex min-h-10 min-w-0 items-center justify-center gap-x-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-ink-soft transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-gold active:scale-[0.97] aria-selected:bg-surface aria-selected:text-ink aria-selected:tactile-1">
+            {itemTabs[key]}{items?.connectedLists?.[key] !== false && counts[key] !== undefined && <span className="text-xs font-medium text-ink-soft tnum">{`(${counts[key]})`}</span>}
           </button>)}
         </div>
       </header>

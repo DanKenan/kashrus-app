@@ -40,10 +40,10 @@ const row = mount(ItemSection, { title: 'Ingredients', kind: 'ingredient', items
 await row.render();
 assert.ok(row.html().includes(item.certificationRaw));
 assert.ok(row.html().includes(item.name));
-await row.click(e => e.props.children?.includes?.('Checked') && e.props.onClick && !String(e.props.className).includes('aria-pressed:bg-sunken')); await row.render({ draft });
+await row.click(e => e.props.children?.includes?.('Checked') && e.props.onClick && !String(e.props.className).includes('rounded-full')); await row.render({ draft });
 assert.match(row.text(), /✓ Checked/);
 assert.equal(row.find(e => e.type === 'button' && e.props['aria-pressed'] === true && e.props.className.includes('bg-ok')).length, 1);
-await row.click(e => e.props.children?.includes?.('Checked') && e.props.onClick && !String(e.props.className).includes('aria-pressed:bg-sunken')); await row.render({ draft });
+await row.click(e => e.props.children?.includes?.('Checked') && e.props.onClick && !String(e.props.className).includes('rounded-full')); await row.render({ draft });
 assert.equal(draft.marks.length, 0);
 await row.type('Search checklist', 'no match'); assert.equal(row.find(e => e.type === 'li').length, 0);
 // A filled selection retains its words/check and aria-pressed; alternatives stay outlined.
