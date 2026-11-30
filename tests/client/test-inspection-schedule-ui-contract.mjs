@@ -18,7 +18,7 @@ globalThis.fetch = async (url, options = {}) => {
 };
 const closed = mount(FactoriesScreen, { isOpen: false, role: 'coordinator', timeZone: 'UTC', onClose() {} }); await closed.render(); assert.equal(calls.length, 0);
 const screen = mount(FactoriesScreen, { isOpen: true, role: 'coordinator', timeZone: 'UTC', onClose() {} }); await screen.render();
-assert.match(screen.text(), /None yet/); assert.match(screen.text(), /No schedule/); assert.match(screen.text(), /Nov 2 · Test Inspector/); assert.match(screen.text(), /Yes · due today/); assert.match(screen.text(), /Alerts off/); assert.match(screen.text(), /Showing the companies assigned to you/); assert.doesNotMatch(screen.text(), /Visit schedule settings/);
+assert.match(screen.text(), /None yet/); assert.match(screen.text(), /No schedule/); assert.match(screen.text(), /Nov 2 · Test Inspector/); assert.match(screen.text(), /Due today/); assert.match(screen.text(), /Alerts off/); assert.match(screen.text(), /Showing the companies assigned to you/); assert.doesNotMatch(screen.text(), /Visit schedule settings/);
 const editor = mount(VisitScheduleEditor, { company, data, isAdmin: false, onSaved() {}, onClose() {} }); await editor.render(); assert.doesNotMatch(editor.text(), /Who's responsible/); assert.match(editor.text(), /Next visit due: No schedule/);
 calls = []; await editor.submit(); assert.equal(calls.length, 0);
 editor.find(e => e.type === 'select')[0].props.onChange({ target: { value: 'every' } }); await editor.render(); await editor.submit(); assert.deepEqual(calls, [['/api/inspections/schedule/companies/c', { schedule: { kind: 'every', n: 1, unit: 'day', start: data.today } }]]);
@@ -52,9 +52,11 @@ globalThis.window = new EventTarget();
 globalThis.localStorage = { ...globalThis.localStorage, length: 0, key() { return null; } };
 globalThis.fetch = async url => new Response(JSON.stringify({ companies: [{ id: 'other', name: 'Test Other', assigned: false, nextDue: '2026-12-01', status: 'ok', ingredientCount: 0, productCount: 0 }, { id: 'mine', name: 'Test Assigned', assigned: true, nextDue: '2026-11-03', status: 'overdue', overdueDays: 5, ingredientCount: 0, productCount: 0 }] }));
 const visits = mount(FactoryVisitScreen, { userId: 'm', agencyId: 'a', timeZone: 'UTC', onClose() {} }); await visits.render();
-assert.ok(visits.text().indexOf('Your companies') < visits.text().indexOf('Test Assigned'));
-assert.ok(visits.text().indexOf('Test Assigned') < visits.text().indexOf('Other companies'));
-assert.match(visits.text(), /⚠ Overdue · 5 days/); assert.match(visits.text(), /Next due Dec 1/);
+assert.ok(visits.text().indexOf('Test Assigned') < visits.text().indexOf('Test Other'));
+assert.match(visits.text(), /Overdue 5d/); assert.match(visits.text(), /Due Dec 1/);
+await visits.click('Assigned (1)');
+assert.match(visits.text(), /Test Assigned/);
+assert.doesNotMatch(visits.text(), /Test Other/);
 
 let visibility;
 globalThis.document.addEventListener = (name, callback) => { if (name === 'visibilitychange') visibility = callback; };

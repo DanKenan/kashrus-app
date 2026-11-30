@@ -51,7 +51,7 @@ const interval = globalThis.setInterval; globalThis.setInterval = () => 0;
 try {
   saveDraft(localStorage, scope, four);
   const budgetScreen = mount(FactoryVisitScreen, { userId: 'u', agencyId: 'a', timeZone: 'UTC', onClose() {} });
-  await budgetScreen.render(); await budgetScreen.click('Factory'); await budgetScreen.click('Edit item');
+  await budgetScreen.render(); await budgetScreen.click('Factory'); await budgetScreen.click(/^Off-list \(/); await budgetScreen.click('Edit item');
   const findSheet = node => !node ? undefined : Array.isArray(node) ? node.map(findSheet).find(Boolean) : node.type === ItemSheet ? node : findSheet(node.props?.children);
   const failure = findSheet(budgetScreen.tree()).props.onSave({ ...four.offList[0], photo: photo(225001) });
   assert.match(failure, /photos together are too large/);
@@ -60,7 +60,7 @@ try {
   setSessionToken(null); // Same cookie session, new credentialGeneration.
   const screen = mount(FactoryVisitScreen, { userId: 'u', agencyId: 'a', timeZone: 'UTC', onClose() {} }); await screen.render(); await screen.click('Factory');
   assert.match(screen.text(), /Saved copy from/); assert.doesNotMatch(screen.text(), /List updated —/);
-  await screen.click('Review and send'); await screen.click('Send report');
+  await screen.click('Review & send'); await screen.click('Send report');
   await worker.render(); await screen.render(); assert.equal(posts.length, 1); assert.equal(identityChecks, 2); assert.match(screen.text(), /Sending…/);
   assert.equal(screen.buttons().some(b => /Edit|Remove/.test(b.label)), false);
   const otherTab = mount(VisitOutbox, { userId: 'u', agencyId: 'a' }); await otherTab.render();
@@ -81,7 +81,7 @@ try {
   who = 'different'; queueReport(localStorage, scope, { ...draft, clientReportId: 'report-other-user' }); const n = posts.length; window.dispatchEvent(new Event('inspection-send')); await worker.render(); assert.equal(posts.length, n);
   // Saved factory list reopens without any network and retains its marks and source text.
   offline = true; saveDraft(localStorage, scope, { ...draft, clientReportId: 'report-offline-new' });
-  const reopen = mount(FactoryVisitScreen, { userId: 'u', agencyId: 'a', timeZone: 'UTC', onClose() {} }); await reopen.render(); await reopen.click(e => e.props.children?.some?.(child => child?.props?.children === 'Factory')); assert.match(reopen.text(), /Draft restored/); assert.equal(JSON.parse(localStorage.getItem(`${scope}:draft:c`)).marks[0].item.name, item.name);
+  const reopen = mount(FactoryVisitScreen, { userId: 'u', agencyId: 'a', timeZone: 'UTC', onClose() {} }); await reopen.render(); await reopen.click(e => e.props['data-visit-factory'] === 'c'); assert.match(reopen.text(), /Draft restored/); assert.equal(JSON.parse(localStorage.getItem(`${scope}:draft:c`)).marks[0].item.name, item.name);
 } finally { globalThis.setInterval = interval; }
 // Compression uses bounded dimensions and report-specific JPEG quality.
 globalThis.FileReader = class { readAsDataURL() { this.result = 'data:image/jpeg;base64,YQ=='; this.onload(); } };

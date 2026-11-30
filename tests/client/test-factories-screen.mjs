@@ -75,14 +75,16 @@ try {
   for (const missing of [404, 200]) {
     globalThis.fetch = async () => new Response(JSON.stringify({ sourceType: null }), { status: missing });
     const screen = mount(FactoriesScreen, { isOpen: true, onClose() {}, timeZone: 'UTC' }); await screen.render();
-    assert.match(screen.text(), /Not connected/);
     assert.match(screen.text(), /Connect your database to see your factories here\./);
+    await screen.click('Settings');
+    assert.match(screen.text(), /Not connected/);
     assert.equal(screen.find(e => e.type === 'button' && e.props.className.includes('bg-gold-deep')).length, 1);
     assert.equal(screen.find(e => e.props['aria-label'] === 'Close').length, 1);
   }
   for (const state of [connected, { ...connected, status: 'never', refreshedAt: null }, { ...connected, status: 'stale' }, { ...connected, status: 'error', error: 'Offline' }, { ...connected, status: 'backup', error: 'Offline', backupTakenAt: '2026-11-10T09:00:00Z' }]) {
     globalThis.fetch = async url => new Response(JSON.stringify(url.endsWith('/connection') ? state : { status: state, companies: [] }));
     const screen = mount(FactoriesScreen, { isOpen: true, onClose() {}, timeZone: 'America/Chicago' }); await screen.render();
+    await screen.click('Settings');
     assert.ok(screen.text().includes(sourceStatus(state, 'America/Chicago')));
     await screen.render({ isOpen: false });
     for (const fn of timers.values()) await fn();
@@ -108,14 +110,17 @@ try {
     ] }));
   };
   const screen = mount(FactoriesScreen, { isOpen: true, onClose() {}, timeZone: 'America/Chicago' }); await screen.render();
+  await screen.click('Settings');
   assert.match(screen.text(), /Connected to Airtable · updated 3:00 AM · 6 calls/);
   await screen.render({ timeZone: 'UTC' });
   assert.match(screen.text(), /Connected to Airtable · updated Nov 10, 2026, 9:00 AM · 6 calls/);
   await screen.render({ timeZone: 'America/Chicago' });
+  await screen.click(e => e.props.role === 'tab' && /^.*companies-tab$/.test(e.props.id));
   assert.ok(screen.text().indexOf('Alpha') < screen.text().indexOf('Zebra'));
-  assert.match(screen.text(), /Brand \/ Plant 42 ingredients · 18 products/);
-  assert.match(screen.text(), /Last visit Nov 2 · Test Inspector Next due Nov 10 Overdue ⚠ Yes · due today.*Last visit None yet Next due No schedule Overdue No/);
-  assert.deepEqual(screen.find(e => e.type === 'dd').map(e => e.props.children), ['Nov 2 · Test Inspector', 'Nov 10', '⚠ Yes · due today', 'None yet', 'No schedule', 'No']);
+  assert.match(screen.text(), /Brand · Plant 42 ingredients · 18 products/);
+  assert.match(screen.text(), /Due today.*Last visit Nov 2 · Test Inspector.*No schedule.*Last visit None yet/);
+  assert.ok(screen.find(e => e.props.title === 'Due Nov 10').length);
+  await screen.click('Settings');
   await screen.click('Refresh company data');
   assert.equal(calls.filter(([url, method]) => url === '/api/sources/refresh' && method === 'POST').length, 1);
   assert.match(screen.text(), /Please wait before refreshing again\./);
@@ -139,6 +144,7 @@ try {
       }));
     };
     const waiting = mount(FactoriesScreen, { isOpen: true, onClose() {}, timeZone: 'America/Chicago' }); await waiting.render();
+    await waiting.click('Settings');
     assert.match(waiting.text(), /Connected to Airtable · reading your database…/);
     assert.doesNotMatch(waiting.text(), /0 calls/);
     assert.equal(requests.length, 2);
@@ -153,6 +159,7 @@ try {
       status = 'ok';
       await poll(); await waiting.render();
       assert.match(waiting.text(), /updated 3:00 AM · 6 calls/);
+      await waiting.click(e => e.props.role === 'tab' && e.props.id.endsWith('companies-tab'));
       assert.match(waiting.text(), /Ready factory/);
       assert.equal(requests.length, 4);
     } else {
@@ -170,6 +177,7 @@ try {
       assert.equal(sourceStatus({ ...state, backupSaveError: true }, 'America/Chicago'), `${text} · backup copy not saved yet`);
       globalThis.fetch = async url => new Response(JSON.stringify(url.endsWith('/connection') ? state : { status: { ...state, backupSaveError: true }, companies: [] }));
       const named = mount(FactoriesScreen, { isOpen: true, onClose() {}, timeZone: 'America/Chicago' }); await named.render();
+      await named.click('Settings');
       assert.ok(named.text().includes(`${text} · backup copy not saved yet`));
       await named.render({ isOpen: false });
       for (const fn of timers.values()) await fn();
@@ -182,11 +190,11 @@ try {
       { status: connection, companies: [{ id: 'a', name: 'Bakery', companyFee: 100 }] });
     const screen = mount(FactoriesScreen, { isOpen: true, role: 'admin', onClose() {}, timeZone: 'UTC' });
     await screen.render();
-    const companyButton = screen.buttons().find(b => b.label === 'Company Everything about this company');
-    assert.match(companyButton.el.props.className, /\bw-full\b/);
+    const companyButton = screen.buttons().find(b => b.label === 'Details ›');
+    assert.match(companyButton.el.props.className, /\bmin-h-11\b/);
     assert.ok(screen.buttons().every(b => !['Edit company', 'Fees', 'Company info'].includes(b.label)));
     assert.ok(screen.buttons().some(b => b.label === 'Add company'));
-    await screen.click(/^Company Everything/);
+    await screen.click('Details ›');
     const workspace = screen.tree().props.children.find(child => child?.type === CompanyScreen);
     assert.equal(workspace.props.company.name, 'Bakery');
     assert.equal(workspace.props.connection.sheetsFeeEditing, enabled);
@@ -203,6 +211,7 @@ try {
   };
   const changed = mount(FactoriesScreen, { isOpen: true, onClose() {}, timeZone: 'America/Chicago' }); await changed.render();
   assert.match(changed.text(), /Old factory/);
+  await changed.click('Settings');
   await changed.click('Source settings');
   const sheet = changed.tree().props.children.map(child => child?.props?.children).find(child => child?.type === SourcesSheet);
   const edit = mount(SourceConnectForm, sheet.props); await edit.render();
@@ -210,6 +219,7 @@ try {
   assert.equal(baseId, 'appNew');
   await changed.render();
   assert.match(changed.text(), /reading your database…/);
+  await changed.click(e => e.props.role === 'tab' && e.props.id.endsWith('companies-tab'));
   assert.doesNotMatch(changed.text(), /Old factory/);
   await poll(); await changed.render();
   assert.doesNotMatch(changed.text(), /Old factory/);

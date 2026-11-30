@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { FactoryItemsCatalog } from '../../src/components/FactoryItemsCatalog.tsx';
 import { mount } from './lib/mini-render.mjs';
 import { FlexibleAirtableWizard } from '../../src/components/SourceConnectSheet.tsx';
 import { CompanyItemLists, RelationshipEditor } from '../../src/components/CompanyItemLists.tsx';
@@ -107,19 +108,31 @@ try {
   assert.doesNotMatch(lists.text(), emptyProducts);
   assert.equal(button(lists, 'View products'), undefined);
   await lists.click('View ingredients');
-  assert.match(lists.text(), /Rolled oats/);
+  assert.match(lists.html(), /Rolled oats/);
 
   globalThis.document = { activeElement: null, addEventListener() {}, removeEventListener() {} };
   for (const isAdmin of [true, false]) {
     const sheet = await mount(CompanyItemsSheet, { company: { id: 'recCedar', name: 'Cedar Milling' },
       group1Label: 'Group 1', isAdmin, onClose() {} }).render();
-    assert.match(sheet.text(), /Rolled oats/);
-    assert.equal(!!button(sheet, 'Mark as Group 1'), isAdmin);
+    assert.match(sheet.html(), /Rolled oats/);
+    function findCatalog(node) {
+      if (Array.isArray(node)) return node.map(findCatalog).find(Boolean);
+      if (node?.type === FactoryItemsCatalog) return node;
+      return node?.props && findCatalog(node.props.children);
+    }
+    const catalog = findCatalog(sheet.tree());
+    assert.equal(catalog.type, FactoryItemsCatalog);
+    const items = await mount(FactoryItemsCatalog, catalog.props).render();
+    assert.equal(items.find(element => element.props['aria-label'] ?.startsWith('Actions for ')).length > 0, isAdmin);
+    if (isAdmin) {
+      await items.click(element => element.props['aria-label'] ?.startsWith('Actions for '));
+      assert.ok(button(items, 'Mark as Group 1'));
+    }
     await sheet.click('Products');
     assert.match(sheet.text(), missingProducts);
     assert.doesNotMatch(sheet.text(), emptyProducts);
     await sheet.click('Ingredients');
-    assert.match(sheet.text(), /Rolled oats/);
+    assert.match(sheet.html(), /Rolled oats/);
   }
 } finally {
   globalThis.fetch = original;

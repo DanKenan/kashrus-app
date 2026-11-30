@@ -4,12 +4,12 @@ import { airtableMappingCopy } from '../lib/sourcePreview';
 import { CertificatePanel } from './CertificatePanel';
 import { CompanyItemEditor } from './CompanyItemEditor';
 import { VisitSheet, visitButton, visitRequest } from './FactoryVisitScreen';
+import { FactoryItemsCatalog, type CatalogItem } from './FactoryItemsCatalog';
 import { setupField } from './MappingStep';
 
 export type CompanyItemList = 'ingredients' | 'products';
 type List = CompanyItemList;
-type Row = { id:string; name:string; brand?:string; plant?:string; certifyingAgency?:string; statusRaw?:string; expiresOn?:string;
-  dpm?:string; code?:string; symbolRequired?:boolean; symbolRaw?:string; attachments?:SourceAttachment[] };
+type Row = CatalogItem;
 type Lists = Record<List,Row[]> & { flexibleMapping?: boolean; connectedLists?: Record<List | 'contacts', boolean>;
   mappingWrites?: Record<List, boolean>; mappingIssues?: {entity:string;field?:string;message:string}[] } & { company?: {name:string; address?:string; type?:string}; attachments?:SourceAttachment[]; access:string; sourceType:string; status:string; recovery?:boolean; savedAt?:string };
 const titles = { ingredients:'Ingredients', products:'Products' };
@@ -34,7 +34,7 @@ export function CompanyItemLists({ companyId, role, revision, timeZone, onSaved,
 }) {
   const path = '/api/sources/companies/' + encodeURIComponent(companyId);
   const [data,setData] = useState<Lists | null>(null), [error,setError] = useState('');
-  const [list,setList] = useState<List | null>(initialList ?? null), [search,setSearch] = useState('');
+  const [list,setList] = useState<List | null>(initialList ?? null);
   const [editor,setEditor] = useState<{list:List; id?:string} | null>(null);
   const [message,setMessage] = useState('');
   const [relationship,setRelationship] = useState<{list:List; operation:RelationshipAction; id?:string} | null>(null);
@@ -77,7 +77,7 @@ export function CompanyItemLists({ companyId, role, revision, timeZone, onSaved,
       <h3 className="text-xl font-semibold">{titles[kind]}{!missing(kind) && ` (${data[kind].length})`}</h3>
       {missing(kind) ? <p>{airtableMappingCopy.missing(titles[kind])}</p> : <>
       {!data[kind].length && <p>No {kind} listed for this company.</p>}
-      <div className="flex flex-wrap gap-2"><button className={visitButton} onClick={() => {setList(kind);setSearch('');}}>View {kind}</button>
+      <div className="flex flex-wrap gap-2"><button className={visitButton} onClick={() => setList(kind)}>View {kind}</button>
         {actions(kind)}</div></>}
     </section>)}
     {docs && data.connectedLists?.contacts === false && <p className={section}>{airtableMappingCopy.missing('Contacts')}</p>}
@@ -87,28 +87,20 @@ export function CompanyItemLists({ companyId, role, revision, timeZone, onSaved,
     {list && <VisitSheet title={missing(list) ? titles[list] : titles[list]+' ('+data[list].length+')'} onClose={() => initialList && onListClose ? onListClose() : setList(null)}>
       {warning && <p role="status">{warning}</p>}
       {missing(list) ? <p>{airtableMappingCopy.missing(titles[list])}</p> : <>
-      <label className="block">Search by {noun[list]} name<input type="search" className={setupField} value={search} onChange={e => setSearch(e.target.value)} /></label>
       {actions(list)}
       {message && <p role="status">{message}</p>}
-      <ul className="divide-y divide-line">{data[list].filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase())).map(item =>
-        <li key={item.id} className="min-w-0 space-y-2 py-4"><h4 dir="auto" className="break-words text-base font-semibold">{item.name}</h4>
-          {(item.brand || item.plant) && <p className="break-words text-sm text-ink-soft">{[item.brand,item.plant].filter(Boolean).join(' · ')}</p>}
-          {(item.statusRaw || item.dpm) && <p className="w-fit max-w-full break-words rounded-md bg-sunken px-2 py-1 text-sm">{item.statusRaw || item.dpm}</p>}
-          <ItemAgency agency={item.certifyingAgency} />
-          {item.expiresOn && <p>Expires {item.expiresOn}</p>}
-          {item.code && <p className="break-all">Code / UPC · {item.code}</p>}
-          {(item.symbolRequired !== undefined || item.symbolRaw) && <p>Symbol required · {item.symbolRaw || (item.symbolRequired ? 'Yes' : 'No')}</p>}
-          {docs && list === 'ingredients' && filenamePanel(item)}
-          <div className="flex flex-wrap gap-2">
-            {canEdit && <button className={visitButton} onClick={() => setEditor({list,id:item.id})}>Edit</button>}
-            {admin && data.mappingWrites?.[list] && <>
-              <button className={visitButton} onClick={() => setRelationship({list, id:item.id, operation:'move'})}>Move to another company</button>
-              <button className={visitButton} onClick={() => setRelationship({list, id:item.id, operation:'unlink'})}>Remove from company</button>
-            </>}
-          </div>
-        </li>)}</ul>
-      {!data[list].length && <p>No {list} listed for this company.</p>}
-      {!!search && !data[list].some(item => item.name.toLowerCase().includes(search.trim().toLowerCase())) && <p>No matching {list}.</p>}</>}
+      <FactoryItemsCatalog key={list} items={data[list]} label={list}
+        showAttachments={docs}
+        certificatesSupported={docs && list === 'ingredients' && !flexible}
+        certificate={docs && list === 'ingredients' ? filenamePanel : undefined}
+        actions={canEdit || admin && data.mappingWrites?.[list] ? item => <>
+          {canEdit && <button className={visitButton} onClick={() => setEditor({list,id:item.id})}>Edit</button>}
+          {admin && data.mappingWrites?.[list] && <>
+            <button className={visitButton} onClick={() => setRelationship({list, id:item.id, operation:'move'})}>Move to another company</button>
+            <button className={visitButton} onClick={() => setRelationship({list, id:item.id, operation:'unlink'})}>Remove from company</button>
+          </>}
+        </> : undefined} />
+      </>}
     </VisitSheet>}
     {relationship && <RelationshipEditor path={path + '/mapping-items/' + relationship.list} companyId={companyId}
       operation={relationship.operation} id={relationship.id} onClose={() => setRelationship(null)} onSaved={saved} />}

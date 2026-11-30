@@ -31,7 +31,7 @@ const props = { userId: 'user-1', agencyId: 'agency-1', timeZone: 'America/Chica
 let screen = mount(FactoryVisitScreen, props); await screen.render();
 assert.match(screen.text(), /Factory visit/);
 assert.match(screen.text(), /1 ingredients/);
-await screen.click(e => e.props.children?.some?.(child => child?.props?.children === factory.name));
+await screen.click(e => e.props['aria-label'] === factory.name);
 assert.match(screen.text(), /List updated/);
 // Interact with the actual child section's callback, then verify the parent saved its draft.
 let draft = JSON.parse(localStorage.getItem(`${scope}:draft:factory-1`));
@@ -40,17 +40,17 @@ const row = mount(ItemSection, { title: 'Ingredients', kind: 'ingredient', items
 await row.render();
 assert.ok(row.html().includes(item.certificationRaw));
 assert.ok(row.html().includes(item.name));
-await row.click('Checked'); await row.render({ draft });
+await row.click(e => e.props.children?.includes?.('Checked') && e.props.onClick && !String(e.props.className).includes('rounded-full')); await row.render({ draft });
 assert.match(row.text(), /✓ Checked/);
-assert.equal(row.find(e => e.props['aria-pressed'] === true).length, 1);
-await row.click('Checked'); await row.render({ draft });
+assert.equal(row.find(e => e.type === 'button' && e.props['aria-pressed'] === true && e.props.className.includes('bg-ok')).length, 1);
+await row.click(e => e.props.children?.includes?.('Checked') && e.props.onClick && !String(e.props.className).includes('rounded-full')); await row.render({ draft });
 assert.equal(draft.marks.length, 0);
-await row.type('search-ingredient', 'no match'); assert.equal(row.find(e => e.type === 'li').length, 0);
+await row.type('Search checklist', 'no match'); assert.equal(row.find(e => e.type === 'li').length, 0);
 // A filled selection retains its words/check and aria-pressed; alternatives stay outlined.
-for (const [status, fill] of [['checked', 'bg-ok'], ['not_used', 'bg-ink-soft'], ['alert', 'bg-warn']]) {
+for (const [status, fill] of [['checked', 'bg-ok'], ['not_used', 'bg-ink-soft'], ['alert', 'bg-bad']]) {
   const marked = mount(ItemSection, { title: 'Ingredients', kind: 'ingredient', items: [item], draft: { ...draft, marks: [{ kind: 'ingredient', itemId: item.id, status }] }, onMark() {}, onEdit() {} });
   await marked.render();
-  const choices = marked.find(e => e.type === 'button' && typeof e.props['aria-pressed'] === 'boolean');
+  const choices = marked.find(e => e.type === 'li')[0].props.children.at(-1).props.children;
   assert.equal(choices.length, 3);
   assert.equal(choices.filter(e => e.props['aria-pressed']).length, 1);
   for (const choice of choices) {
@@ -60,7 +60,7 @@ for (const [status, fill] of [['checked', 'bg-ok'], ['not_used', 'bg-ink-soft'],
       assert.ok(choice.props.className.split(' ').includes('text-paper'));
       assert.ok(choice.props.children.includes('✓ '));
     } else {
-      assert.doesNotMatch(choice.props.className, /bg-(ok|ink-soft|warn)\b/);
+      assert.doesNotMatch(choice.props.className, /bg-(ok|ink-soft|bad)\b/);
       assert.ok(choice.props.className.includes('border-line-control'));
     }
   }
@@ -73,7 +73,7 @@ assert.ok(brandLine.props.children.some(child => child?.props?.children === item
 function assertSourceChips(html) {
   assert.ok(html.includes(item.name)); assert.ok(html.includes(item.brand));
   assert.ok(html.includes(item.certificationRaw)); // Raw OU-D spacing is retained verbatim.
-  for (const chip of ['OU', 'Dairy', 'Group 1']) assert.ok(html.includes(`text-xs text-ink-soft">${chip}</span>`));
+  for (const [chip, tone] of [['OU', 'bg-gold-wash text-gold-ink'], ['Dairy', 'bg-info-bg text-info'], ['Group 1', 'bg-sunken text-ink-soft']]) assert.ok(html.includes(`${tone}">${chip}</span>`));
 }
 assertSourceChips(source.html());
 const productSource = mount(SourceText, { item, kind: 'product' }); await productSource.render();
@@ -83,14 +83,14 @@ assert.ok(productBrand[0].props.children.some(child => child?.props?.children ==
 assert.ok(productSource.html().indexOf(item.code) < productSource.html().indexOf(item.certificationRaw));
 assertSourceChips(productSource.html());
 const equipment = mount(SourceText, { item: { ...item, dpm: 'dairy_equipment', group1: false } }); await equipment.render();
-assert.ok(equipment.html().includes('text-xs text-ink-soft">DE</span>'));
+assert.ok(equipment.html().includes('bg-info-bg text-info">DE</span>'));
 assert.ok(equipment.html().includes(item.certificationRaw)); // Assignment never rewrites OU-D.
 // Restore a changed-list draft without dropping any findings.
 draft = { ...newDraft(list, 'client-report-123', '2026-11-10T12:00:00Z'), listVersion: 'older-hash', marks: [{ kind: 'ingredient', itemId: item.id, status: 'alert', note: ' Original note ' }, { kind: 'ingredient', itemId: 'removed', status: 'checked', item: { name: 'Removed source', brand: '', code: '', certificationRaw: '', statusRaw: '' } }], offList: [{ name: '  Off list  ', brand: ' Brand ' }] };
 saveDraft(localStorage, scope, draft);
-screen = mount(FactoryVisitScreen, props); await screen.render(); await screen.click(e => e.props.children?.some?.(child => child?.props?.children === factory.name));
+screen = mount(FactoryVisitScreen, props); await screen.render(); await screen.click(e => e.props['aria-label'] === factory.name);
 assert.match(screen.text(), /Draft restored/); assert.match(screen.text(), /all findings were kept/);
-await screen.click('Review and send'); assertSourceChips(screen.html()); await screen.type('report-note', '  Report note\noriginal  ');
+await screen.click('Review & send'); assertSourceChips(screen.html()); await screen.type('report-note', '  Report note\noriginal  ');
 await screen.click('Send report'); assert.match(screen.text(), /Saved on this phone — it will be sent automatically/);
 assert.equal(readOutbox(localStorage, scope)[0].draft.marks.length, 2);
 assert.equal(readOutbox(localStorage, scope)[0].draft.note, '  Report note\noriginal  ');
