@@ -40,6 +40,9 @@
   --gold-wash: oklch(0.952 0.045 78);  /* #FFECCE — accent tint bg */
   --ok: #166534;                         /* status: done / ok */
   --ok-bg: #E8F3EC;                      /* status bg: done / ok */
+  --info: #1D5C8A;                     /* status/category: food service */
+  --info-deep: #1D5C8A;                /* solid pill and bar fill */
+  --info-bg: #E7F1F8;                  /* subtle food service tint */
   --warn: #92400E;                       /* status: due soon / attention */
   --warn-bg: #FEF3E2;                    /* status bg: due soon / attention */
   --bad: #B91C1C;                        /* status: overdue, serious, errors */
@@ -69,6 +72,9 @@
   --gold-wash: oklch(0.300 0.055 70);  /* #3F280A */
   --ok: #7BD3A0;
   --ok-bg: #1E3326;
+  --info: #7BC4F0;
+  --info-deep: #67B7E8;
+  --info-bg: #1A2F3E;
   --warn: #F2BE6B;
   --warn-bg: #3A2A12;
   --bad: #F49A92;
@@ -96,6 +102,9 @@
 
   --color-ok: var(--ok);
   --color-ok-bg: var(--ok-bg);
+  --color-info: var(--info);
+  --color-info-deep: var(--info-deep);
+  --color-info-bg: var(--info-bg);
   --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
   --color-bad: var(--bad);
