@@ -254,7 +254,7 @@ for (const [label, connResp] of [
   assert.doesNotMatch(cat.text(), /Cedar Salt/);
   await cat.render({ items: itemsWithFlags.map(x => ({ ...x, attachments: [] })) });
   assert.match(cat.text(), /Cedar Salt/, 'Deleting last cert resets Certs filter to All');
-  assert.equal(cat.find(el => el.type === 'button' && el.props['aria-pressed'] === true && String(el.props.children).startsWith('All')).length, 1);
+  assert.equal(cat.buttons().filter(b => b.el.props['aria-pressed'] === true && b.label.startsWith('All')).length, 1);
 
   // P3-2 + P2-2 in Grid view: expand row, open Letter, collapse row, reopen -> Letter must be closed
   await cat.render({ items: itemsWithFlags });
@@ -321,6 +321,18 @@ for (const [label, connResp] of [
   await cat.click('Grid');
   assert.doesNotMatch(cat.html(), /min-w-xl/, 'Grid table must not force 576px min-w-xl overflow on 390px mobile');
   assert.match(cat.html(), /table-fixed/, 'Grid table uses table-fixed for clean 390px column sizing');
+  assert.match(cat.text(), /Dec 15 '26/, 'Grid view keeps compact year on expiration date');
+  await cat.click('Pure Vanilla Extract');
+  assert.match(cat.text(), /Expires 2026-12-15/, 'Expanded Grid row displays full ISO expiration date');
+  // P2-2 + P3-5: long Hebrew/English name + long agency + DPM + Group 1 + distinct statusRaw wraps cleanly and avoids contradictory tone
+  const longItem = { id: 'long-1', name: 'תמצית וניל טהורה Pure Madagascar Vanilla Bean Extract', brand: 'PureCo', code: 'VE-999', agency: 'Orthodox Union Special Supervision', certificationRaw: 'OU-D', statusRaw: 'Dairy / Special Passover Restriction', dpm: 'pareve', group1: true };
+  const sLong = await mount(SourceText, { item: longItem, kind: 'ingredient' }).render();
+  assert.match(sLong.html(), /flex flex-wrap items-start justify-between/, 'SourceText title row allows wrapping when badges are long');
+  assert.match(sLong.html(), /bg-sunken text-ink-soft">Dairy \/ Special Passover Restriction<\/span>/, 'Distinct rawStatus uses neutral badge when dpm pill is already shown');
+  // P2-3: interactive filter pills and view toggles retain genuine min-h-11 touch targets
+  for (const btn of cat.buttons()) {
+    assert.match(String(btn.el.props.className || ''), /\bmin-h-11\b/, `Catalog button "${btn.label}" must keep min-h-11`);
+  }
 }
 
 console.log('Factories redesign: hub, catalog, visit picker, checklist, review and draft flush passed.');

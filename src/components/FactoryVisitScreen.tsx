@@ -2,7 +2,7 @@ import { PlaceInfoCard } from './PlaceInfoCard';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { calendarDate, displayDate } from '../lib/visitSchedule';
 import { apiFetch, sessionCredentialKey } from '../lib/api';
-import { renderSearchField, filterPillClass, renderSegmentedTabs, dueAccent, dueRank, kosherTone, matchesFields, pill } from './FactoryItemsCatalog';
+import { renderFilterPill, renderSearchField, renderSegmentedTabs, dueAccent, dueRank, kosherTone, matchesFields, pill } from './FactoryItemsCatalog';
 import { ANSWER_PHOTO_MAX_CHARS } from './TaskAnswerPhoto';
 import { withOutboxLock, acceptReport, buildPayload, draftKey, markLabels, newDraft, queueReport, readOutbox, removeOutbox, restoreDraft, retryDue, retryResult, saveDraft, setMark, storeOutbox, visitCounts, visitScope, type ItemSnapshot, type DraftEditor, type Factory, type FactoryList, type Kind, type Mark, type MarkStatus, type OffListItem, type OutboxEntry, type SentReport, type VisitDraft, type VisitItem } from '../lib/inspectionVisit';
 
@@ -27,12 +27,12 @@ export function SourceText({ item, kind }: { item: ItemSnapshot; kind?: Kind }) 
   );
   const hasBadges = !!(item.agency || dpm || (rawStatus && !sameStatus) || item.group1);
   return <div className="space-y-1">
-    <div className="flex items-start justify-between gap-2">
-      <p dir="auto" className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[15px] font-bold leading-snug">{item.name}</p>
-      {hasBadges && <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+    <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+      <p dir="auto" className="min-w-[min(100%,11rem)] flex-1 whitespace-pre-wrap break-words text-[15px] font-bold leading-snug">{item.name}</p>
+      {hasBadges && <div className="flex max-w-full flex-wrap items-center gap-1">
         {item.agency && <span dir="auto" className={`${pill} bg-gold-wash text-gold-ink`}>{item.agency}</span>}
         {dpm && <span dir="auto" className={`${pill} ${kosherTone(item.dpm || dpm)}`}>{dpm}</span>}
-        {rawStatus && !sameStatus && <span dir="auto" className={`${pill} ${kosherTone(rawStatus)}`}>{item.statusRaw}</span>}
+        {rawStatus && !sameStatus && <span dir="auto" className={`${pill} ${dpm ? 'bg-sunken text-ink-soft' : kosherTone(rawStatus)}`}>{item.statusRaw}</span>}
         {item.group1 && <span className={`${pill} bg-sunken text-ink-soft`}>Group 1</span>}
       </div>}
     </div>
@@ -240,17 +240,18 @@ function useChecklistItems({ kind, items, marks, onMark, onEdit, query, filter, 
   }, [items, kind, marks, query, filter]);
   return <div className="space-y-2.5">
     {renderSearchField({ name: searchName || 'checklist-search', 'aria-label': 'Search checklist', placeholder: 'Search checklist…', value: query, onChange: event => setQuery(event.target.value) })}
-    <div role="group" aria-label="Checklist filters" className="flex items-center gap-1.5 overflow-x-auto py-1">
-      {checklistFilters.map(key => <button key={key} type="button" className={filterPillClass(filter === key, key === 'Alerts' ? 'bad' : 'default')} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-        {key}{key === 'Unchecked' ? ` (${unchecked})` : key === 'Alerts' ? ` (${alerts})` : ''}
-      </button>)}
+    <div role="group" aria-label="Checklist filters" className="-my-1 flex items-center gap-1.5 overflow-x-auto">
+      {checklistFilters.map(key => renderFilterPill({
+        key, label: `${key}${key === 'Unchecked' ? ` (${unchecked})` : key === 'Alerts' ? ` (${alerts})` : ''}`,
+        active: filter === key, tone: key === 'Alerts' ? 'bad' : 'default', onClick: () => setFilter(key),
+      }))}
     </div>
     <ul className="space-y-2">{shown.map(({ item, mark }) => <li key={item.id}
       className={`space-y-2.5 rounded-xl border border-s-4 border-line bg-surface p-3 tactile-1 ${mark ? markAccent[mark.status] : 'border-s-line-strong'}`}>
       <SourceText item={item} kind={kind} />
-      {mark?.status === 'alert' && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bad-bg px-2.5 py-2 text-xs text-bad">
+      {mark?.status === 'alert' && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bad-bg px-2.5 py-1.5 text-xs text-bad">
         <div className="min-w-0 flex-1 space-y-1"><Finding note={mark.note} photo={mark.photo} /></div>
-        <button type="button" className="pressable relative min-h-8 shrink-0 rounded-lg border border-bad/30 bg-surface px-2.5 py-1 text-xs font-semibold text-bad focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-y-1 after:inset-x-0" onClick={() => onEdit(kind, item.id)}>Edit Alert</button>
+        <button type="button" className="pressable inline-flex min-h-11 shrink-0 items-center py-1.5 focus-visible:ring-2 focus-visible:ring-gold" onClick={() => onEdit(kind, item.id)}><span className="rounded-lg border border-bad/30 bg-surface px-2.5 py-1.5 text-xs font-semibold text-bad">Edit Alert</span></button>
       </div>}
       <div className="grid grid-cols-3 gap-1.5">{(Object.keys(checklistLabels) as MarkStatus[]).map(status => <button key={status}
         type="button" aria-pressed={mark?.status === status}
@@ -500,9 +501,9 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
         <p dir="auto" className="break-words text-[15px] font-bold leading-snug">{row.name}</p>
         {row.brand && <p dir="auto" className="break-words text-xs text-ink-soft">{row.brand}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <button type="button" className="pressable relative min-h-8 rounded-lg border border-line-control bg-surface px-2.5 py-1 text-xs font-semibold text-ink focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-y-1 after:inset-x-0" onClick={() => editSheet({ index, initial: row })}>Edit item</button>
-        <button type="button" className="pressable relative min-h-8 rounded-lg border border-line bg-sunken px-2.5 py-1 text-xs font-semibold text-ink-soft focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-y-1 after:inset-x-0" onClick={() => draft && flushNote() && update({ ...draft, offList: draft.offList.filter((_, i) => i !== index) })}>Remove item</button>
+      <div className="-my-1.5 flex shrink-0 items-center gap-1.5">
+        <button type="button" className="pressable inline-flex min-h-11 items-center py-1.5 focus-visible:ring-2 focus-visible:ring-gold" onClick={() => editSheet({ index, initial: row })}><span className="rounded-lg border border-line-control bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink">Edit item</span></button>
+        <button type="button" className="pressable inline-flex min-h-11 items-center py-1.5 focus-visible:ring-2 focus-visible:ring-gold" onClick={() => draft && flushNote() && update({ ...draft, offList: draft.offList.filter((_, i) => i !== index) })}><span className="rounded-lg border border-line bg-sunken px-2.5 py-1.5 text-xs font-semibold text-ink-soft">Remove item</span></button>
       </div>
     </div>
     {(row.note || row.photo) && <div className="text-sm text-ink-soft"><Finding note={row.note} photo={row.photo} alt="Off-list item photo" /></div>}
@@ -515,9 +516,9 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
       {item ? <SourceText item={item} kind={mark.kind} /> : <p dir="auto" className="text-sm font-semibold">{mark.itemId}</p>}
       {!current && <p className="text-xs text-ink-soft">No longer on the current list</p>}
       {(mark.note || mark.photo) && <div className="text-sm text-ink-soft"><Finding note={mark.note} photo={mark.photo} /></div>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="-mb-1 flex flex-wrap items-center justify-between gap-2">
         <span className={`${pill} ${tone}`}>{checklistLabels[mark.status]}</span>
-        {mark.status === 'alert' && <button className="pressable relative min-h-8 rounded-lg border border-line-control bg-surface px-2.5 py-1 text-xs font-semibold text-ink focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-y-1 after:inset-x-0" type="button" onClick={() => editAlert(mark.kind, mark.itemId)}>Edit Alert</button>}
+        {mark.status === 'alert' && <button className="pressable inline-flex min-h-11 items-center py-1.5 focus-visible:ring-2 focus-visible:ring-gold" type="button" onClick={() => editAlert(mark.kind, mark.itemId)}><span className="rounded-lg border border-line-control bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink">Edit Alert</span></button>}
       </div>
     </div>;
   };
@@ -535,14 +536,14 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
       </section> : list && draft ? <>
         <header className="sticky top-0 z-20 -mx-4 space-y-2 border-b border-line bg-paper px-4 pt-2.5 pb-2.5">
           <div className="flex items-center gap-2.5">
-            <button type="button" aria-label="Back to factories" className={`${visitButton} flex h-10 w-10 min-h-10 shrink-0 items-center justify-center rounded-xl px-0`} onClick={back}>‹</button>
+            <button type="button" aria-label="Back to factories" className={`${visitButton} flex h-11 w-11 min-h-11 shrink-0 items-center justify-center rounded-xl px-0`} onClick={back}>‹</button>
             <div className="min-w-0 flex-1">
               <h3 ref={review && !pending ? undefined : heading} tabIndex={-1} dir="auto" className="truncate text-lg font-bold leading-tight">{list.company.name}</h3>
-              <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-ink-soft">
-                <span className="truncate">{list.refreshedAt ? `List updated ${visitTime(list.refreshedAt, timeZone)}` : list.backupTakenAt ?
+              <div className="-my-2 flex items-center gap-1 whitespace-nowrap text-xs text-ink-soft">
+                <span className="min-w-0 truncate">{list.refreshedAt ? `List updated ${visitTime(list.refreshedAt, timeZone)}` : list.backupTakenAt ?
                   `Saved copy from ${visitTime(list.backupTakenAt, timeZone)}` : 'Saved copy on this phone'}</span>
-                <span aria-hidden="true">·</span>
-                <button type="button" className="relative shrink-0 font-semibold text-gold-deep focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-2"
+                <span aria-hidden="true" className="shrink-0">·</span>
+                <button type="button" className="inline-flex min-h-11 shrink-0 items-center px-1 font-semibold text-gold-deep focus-visible:ring-2 focus-visible:ring-gold"
                   aria-expanded={infoOpen} aria-controls={`${id}-info`} onClick={() => setInfoOpen(!infoOpen)}>Info {infoOpen ? '▾' : '›'}</button>
               </div>
             </div>
@@ -571,7 +572,7 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
         </section> : <>
           {review ? <section className="space-y-3.5 pt-1">
             <div className="flex flex-wrap items-center justify-between gap-2"><h3 ref={heading} tabIndex={-1} className="text-lg font-bold">Review</h3>
-              <button type="button" className="pressable min-h-9 rounded-lg border border-line-control bg-surface px-3 py-1.5 text-sm font-semibold text-ink focus-visible:ring-2 focus-visible:ring-gold" onClick={() => changeReview(false)}>Edit visit</button>
+              <button type="button" className="pressable min-h-11 rounded-lg border border-line-control bg-surface px-3 py-2 text-sm font-semibold text-ink focus-visible:ring-2 focus-visible:ring-gold" onClick={() => changeReview(false)}>Edit visit</button>
             </div>
             <dl className="grid grid-cols-3 gap-2 text-center">{(['checked', 'not_used', 'alert'] as const).map(status =>
               <div key={status} className="flex flex-col-reverse rounded-xl border border-line bg-surface px-2 py-2.5 tactile-1">
@@ -615,20 +616,22 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
         {entries.filter(entry => entry.sent).map(entry => <button key={entry.draft.clientReportId} className={visitButton} type="button" onClick={() => setSent(entry.sent!)}>We got it · {entry.sent!.report.companyName} · {visitTime(entry.sent!.report.submittedAt, timeZone)}</button>)}
         {error && <p role="alert" className="break-words text-bad">{error}</p>}
         {renderSearchField({ name: 'factory-search', 'aria-label': 'Search factories', placeholder: 'Search factories…', value: query, onChange: event => setQuery(event.target.value) })}
-        <div role="group" aria-label="Factory filters" className="flex items-center gap-1.5 overflow-x-auto py-1">
+        <div role="group" aria-label="Factory filters" className="-my-1 flex items-center gap-1.5 overflow-x-auto">
           {pickerFilters.filter(key => key !== 'Assigned' || showAssignedFilter).map(key =>
-            <button key={key} type="button" className={filterPillClass(activePickerFilter === key, key === 'Overdue' ? 'bad' : 'default')} aria-pressed={activePickerFilter === key}
-              onClick={() => setPickerFilter(key)}>{`${key} (${pickerCounts[key]})`}</button>)}
+            renderFilterPill({
+              key, label: `${key} (${pickerCounts[key]})`, active: activePickerFilter === key,
+              tone: key === 'Overdue' ? 'bad' : 'default', onClick: () => setPickerFilter(key),
+            }))}
         </div>
         {(loading || !factories) && <p role="status" className="text-sm text-ink-soft">Loading factories…</p>}
         <ul className="space-y-2">{visibleFactories.map(({ factory, rank, summary }) => <li key={factory.id}>
           <button disabled={loading} type="button" data-visit-factory={factory.id} aria-label={factory.name}
-            aria-describedby={`${id}-due-${factory.id} ${id}-factory-${factory.id}`} className={`pressable block w-full space-y-1 rounded-xl border border-s-4 p-3 text-start tactile-1 focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50 ${summary ? 'border-gold/40 bg-gold-wash/40 border-s-gold-deep' : `border-line bg-surface ${dueAccent(rank, !!factory.nextDue)}`}`}
+            aria-describedby={`${id}-due-${factory.id}${summary ? ` ${id}-resume-${factory.id}` : ''} ${id}-factory-${factory.id}`} className={`pressable block min-h-11 w-full space-y-1 rounded-xl border border-s-4 p-3 text-start tactile-1 focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50 ${summary ? 'border-gold/40 bg-gold-wash/40 border-s-gold-deep' : `border-line bg-surface ${dueAccent(rank, !!factory.nextDue)}`}`}
             onClick={event => { factoryOpener.current = event.currentTarget; return open(factory.id); }}>
             <span className="flex items-start justify-between gap-2">
               <span dir="auto" className="min-w-0 break-words text-base font-bold leading-snug text-ink">{factory.name}</span>
               <span className="flex shrink-0 items-center gap-1.5">
-                {summary && <span className={`${pill} bg-gold-wash font-semibold text-gold-ink`}>Resume draft</span>}
+                {summary && <span id={`${id}-resume-${factory.id}`} className={`${pill} bg-gold-wash font-semibold text-gold-ink`}>Resume draft</span>}
                 {renderVisitDuePill({ row: factory, today, id: `${id}-due-${factory.id}` })}
               </span>
             </span>

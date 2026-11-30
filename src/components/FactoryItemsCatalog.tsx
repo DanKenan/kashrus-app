@@ -24,14 +24,14 @@ const neutral = 'bg-sunken text-ink-soft';
 
 export function renderSearchField({ className = '', ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <div className={`relative ${className}`}>
-    <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+    <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
     <input type="search" dir="auto" {...props}
-      className="min-h-11 w-full rounded-xl border border-line-control bg-surface ps-9 pe-3 text-sm text-ink placeholder:text-ink-faint focus-visible:ring-2 focus-visible:ring-gold" />
+      className="min-h-11 w-full rounded-xl border border-line-control bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-faint focus-visible:ring-2 focus-visible:ring-gold" />
   </div>;
 }
 
 export function filterPillClass(active: boolean, tone: 'default' | 'bad' | 'warn' = 'default') {
-  const base = 'pressable relative shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-semibold leading-none transition-colors focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-y-1.5 after:inset-x-0';
+  const base = 'inline-flex items-center rounded-full border px-2.5 py-1.5 text-xs font-semibold leading-none transition-colors';
   if (active) {
     if (tone === 'bad') return `${base} border-bad bg-bad text-paper`;
     if (tone === 'warn') return `${base} border-warn bg-warn text-paper`;
@@ -40,6 +40,15 @@ export function filterPillClass(active: boolean, tone: 'default' | 'bad' | 'warn
   if (tone === 'bad') return `${base} border-bad/30 bg-bad-bg text-bad`;
   if (tone === 'warn') return `${base} border-warn/30 bg-warn-bg text-warn`;
   return `${base} border-line bg-surface text-ink-soft`;
+}
+
+export function renderFilterPill({ key, label, active, tone = 'default', onClick }: {
+  key: string; label: string; active: boolean; tone?: 'default' | 'bad' | 'warn'; onClick(): void;
+}) {
+  return <button key={key} type="button" aria-pressed={active} onClick={onClick}
+    className="pressable inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full py-1.5 focus-visible:ring-2 focus-visible:ring-gold">
+    <span className={filterPillClass(active, tone)}>{label}</span>
+  </button>;
 }
 
 export function kosherTone(value: string) {
@@ -65,7 +74,7 @@ export function renderSegmentedTabs<T extends string>({ tabs, selected, onSelect
         event.preventDefault();
         onSelect(tabs[next].key);
         (event.currentTarget as HTMLButtonElement).parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-      }} className="min-h-10 min-w-0 flex-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-ink-soft transition-colors focus-visible:ring-2 focus-visible:ring-gold aria-selected:bg-surface aria-selected:text-ink aria-selected:tactile-1">
+      }} className="min-h-11 min-w-0 flex-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-ink-soft transition-colors focus-visible:ring-2 focus-visible:ring-gold aria-selected:bg-surface aria-selected:text-ink aria-selected:tactile-1">
       {label}
     </button>)}
   </div>;
@@ -86,13 +95,14 @@ export function dueAccent(rank: number, scheduled?: boolean, followUp?: boolean)
   return rank === 0 ? 'border-s-bad' : rank === 1 || followUp ? 'border-s-warn' : scheduled ? 'border-s-ok' : 'border-s-line-strong';
 }
 
-function shortGridDate(iso?: string) {
+export function shortGridDate(iso?: string) {
   if (!iso) return '—';
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
   if (!match) return iso;
   const parsed = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
   if (Number.isNaN(parsed.getTime())) return iso;
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(parsed);
+  const md = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(parsed);
+  return `${md} '${match[1].slice(2)}`;
 }
 
 function ItemPill({ tone, children }: { tone: string; children: React.ReactNode }) {
@@ -163,8 +173,8 @@ export function FactoryItemsCatalog<T extends CatalogItem>({ items, label, certi
     const agency = <ItemPill tone={noCert ? 'bg-bad-bg text-bad font-medium' : 'bg-gold-wash text-gold-ink font-medium'}>
       {item.certifyingAgency?.trim() || (view === 'Grid' ? <abbr title="No certification on file" className="no-underline">No cert</abbr> : 'No certification on file')}
     </ItemPill>;
-    const expiry = item.expiresOn && <ItemPill tone={expired ? 'bg-bad-bg text-bad' : expiring ? 'bg-warn-bg text-warn' : neutral}>
-      {view === 'Cards' ? `Expires ${item.expiresOn}` : shortGridDate(item.expiresOn)}
+    const fullExpiry = item.expiresOn && <ItemPill tone={expired ? 'bg-bad-bg text-bad' : expiring ? 'bg-warn-bg text-warn' : neutral}>
+      {`Expires ${item.expiresOn}`}
     </ItemPill>;
     const symbolRaw = item.symbolRaw?.trim() || '';
     const symbolText = item.symbolRequired === true
@@ -176,44 +186,55 @@ export function FactoryItemsCatalog<T extends CatalogItem>({ items, label, certi
       {symbolText && <ItemPill tone={neutral}>{symbolText}</ItemPill>}</>;
     const filePanel = certificate?.(item) || (row.hasFiles && <ul>{item.attachments?.map(file => <li key={file.id} dir="auto">{file.filename}</li>)}</ul>);
     const files = filePanel && <button type="button"
-      className="pressable relative inline-flex items-center rounded-full border border-line bg-sunken px-2 py-0.5 text-xs font-medium text-ink focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-y-1.5 after:inset-x-0"
+      className="pressable inline-flex min-h-11 items-center py-1.5 focus-visible:ring-2 focus-visible:ring-gold"
       aria-expanded={letter === item.id} aria-controls={`${panelId}-letter`} onClick={() => setLetter(letter === item.id ? null : item.id)}>
-      Letter{row.hasFiles ? ` (${item.attachments?.length})` : ''}
+      <span className="inline-flex items-center rounded-full border border-line bg-sunken px-2.5 py-1 text-xs font-medium text-ink">
+        Letter{row.hasFiles ? ` (${item.attachments?.length})` : ''}
+      </span>
     </button>;
     const menu = actions?.(item);
     const open = expanded === item.id;
-    const name = <><span dir="auto" className="block break-words text-sm font-semibold leading-snug text-ink">{item.name}</span>
-      {(item.brand || item.plant) && <span dir="auto" className="block truncate text-xs text-ink-soft">{[item.brand, item.plant].filter(Boolean).join(' · ')}</span>}</>;
+    const subtitle = [item.brand, item.plant].filter(Boolean).join(' · ');
+    const cardName = <><span dir="auto" className="block break-words text-sm font-semibold leading-snug text-ink">{item.name}</span>
+      {subtitle && <span dir="auto" className="block break-words text-xs text-ink-soft">{subtitle}</span>}</>;
+    const gridName = <><span dir="auto" className="block break-words text-sm font-semibold leading-snug text-ink">{item.name}</span>
+      {subtitle && <span dir="auto" className="block truncate text-xs text-ink-soft">{subtitle}</span>}</>;
     const menuButton = <button type="button" data-item-actions="true" aria-label={`Actions for ${item.name}`} aria-expanded={open} aria-controls={panelId}
-      className="pressable relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-sm font-semibold text-ink-soft focus-visible:ring-2 focus-visible:ring-gold after:absolute after:-inset-1.5"
-      onClick={event => toggle(item.id, event.currentTarget)}>⋯</button>;
+      className="pressable flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-gold"
+      onClick={event => toggle(item.id, event.currentTarget)}>
+      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-sm font-semibold text-ink-soft">⋯</span>
+    </button>;
     const letterPanel = <div id={`${panelId}-letter`}>{letter === item.id && filePanel}</div>;
     if (view === 'Grid') return <React.Fragment key={item.id}>
       <tr className="cursor-pointer border-b border-line last:border-b-0" onClick={event => toggle(item.id, event.currentTarget.querySelector('[data-item-actions="true"]'))}>
-        <td className="py-1.5 ps-2.5 pe-1.5 align-middle"><button type="button" aria-expanded={open} aria-controls={panelId}
-          className="min-h-10 w-full py-1 text-start focus-visible:ring-2 focus-visible:ring-gold"
-          onClick={event => { event.stopPropagation(); toggle(item.id, event.currentTarget); }}>{name}</button></td>
-        <td className="px-1 py-1.5 align-middle">{statusPill}</td>
-        <td className="px-1 py-1.5 align-middle">{agency}</td>
-        <td className="px-1 py-1.5 align-middle whitespace-nowrap text-xs tabular-nums text-ink-soft" title={item.expiresOn || undefined}>
-          {item.expiresOn ? <span className={expired ? 'font-semibold text-bad' : expiring ? 'font-semibold text-warn' : 'text-ink-soft'}>{shortGridDate(item.expiresOn)}</span> : '—'}
+        <td className="py-1 ps-2.5 pe-1 align-middle"><button type="button" aria-expanded={open} aria-controls={panelId}
+          className="min-h-11 w-full py-1 text-start focus-visible:ring-2 focus-visible:ring-gold"
+          onClick={event => { event.stopPropagation(); toggle(item.id, event.currentTarget); }}>{gridName}</button></td>
+        <td className="px-1 py-1 align-middle">{statusPill}</td>
+        <td className="px-1 py-1 align-middle">{agency}</td>
+        <td className="px-1 py-1 align-middle text-xs tabular-nums text-ink-soft" title={item.expiresOn || undefined}>
+          {item.expiresOn ? <span className={`whitespace-nowrap ${expired ? 'font-semibold text-bad' : expiring ? 'font-semibold text-warn' : 'text-ink-soft'}`}>{shortGridDate(item.expiresOn)}</span> : '—'}
         </td>
-        <td className="py-1.5 ps-0.5 pe-2 align-middle" onClick={event => event.stopPropagation()}>{menuButton}</td>
+        <td className="py-1 ps-0 pe-1 align-middle" onClick={event => event.stopPropagation()}>{menuButton}</td>
       </tr>
       <tr id={panelId} hidden={!open}><td colSpan={5} className="space-y-2 border-b border-line bg-paper p-3">
-        {open && <><div className="flex flex-wrap items-center gap-1.5">{extra}{files}{menu}</div>{details?.(item)}{letterPanel}</>}
+        {open && <>
+          {subtitle && <p dir="auto" className="break-words text-xs text-ink-soft">{subtitle}</p>}
+          <div className="flex flex-wrap items-center gap-1.5">{fullExpiry}{extra}{files}{menu}</div>
+          {details?.(item)}{letterPanel}
+        </>}
       </td></tr>
     </React.Fragment>;
-    return <li key={item.id} className={`space-y-2 rounded-xl border border-line bg-surface p-3 tactile-1 ${noCert || expired ? 'border-s-4 border-s-bad' : expiring ? 'border-s-4 border-s-warn' : ''}`}>
-      <div className="flex items-start justify-between gap-2"><div className="min-w-0 flex-1">{name}</div>{menu && menuButton}</div>
-      <div className="flex flex-wrap items-center gap-1.5">{statusPill}{agency}{expiry}{files}{extra}</div>
+    return <li key={item.id} className={`space-y-1.5 rounded-xl border border-line bg-surface p-3 tactile-1 ${noCert || expired ? 'border-s-4 border-s-bad' : expiring ? 'border-s-4 border-s-warn' : ''}`}>
+      <div className="flex items-start justify-between gap-2"><div className="min-w-0 flex-1 pt-0.5">{cardName}</div>{menu && <div className="-my-1.5 -me-1.5">{menuButton}</div>}</div>
+      <div className="flex flex-wrap items-center gap-1.5">{statusPill}{agency}{fullExpiry}{files}{extra}</div>
       {details?.(item)}
       {menu && <div id={panelId} hidden={!open} className={open ? 'flex flex-wrap gap-2 border-t border-line pt-2' : undefined}>{open && menu}</div>}
       {letterPanel}
     </li>;
   }
 
-  return <div className="space-y-2.5" data-escape-disclosure={!!(expanded || letter)} onKeyDown={event => {
+  return <div className="space-y-2" data-escape-disclosure={!!(expanded || letter)} onKeyDown={event => {
     if (event.key === 'Escape' && (expanded || letter) &&
       (event.target as HTMLElement).closest('[role="dialog"]') === (event.currentTarget as HTMLElement).closest('[role="dialog"]')) {
       event.stopPropagation();
@@ -231,15 +252,17 @@ export function FactoryItemsCatalog<T extends CatalogItem>({ items, label, certi
       {renderSearchField({ className: 'min-w-0 flex-1', 'aria-label': `Search ${label}`, placeholder: `Search ${label}…`, value: query, onChange: event => setQuery(event.target.value) })}
       <div role="group" aria-label="Catalog view" className="inline-flex shrink-0 rounded-xl border border-line bg-sunken p-0.5">
         {(['Cards', 'Grid'] as const).map(key => <button key={key} type="button"
-          className="pressable min-h-9 rounded-lg px-2.5 text-xs font-semibold text-ink-soft transition-colors focus-visible:ring-2 focus-visible:ring-gold aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:tactile-1"
+          className="pressable min-h-11 rounded-lg px-2.5 text-xs font-semibold text-ink-soft transition-colors focus-visible:ring-2 focus-visible:ring-gold aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:tactile-1"
           aria-pressed={view === key}
           onClick={() => { setView(key); setExpanded(null); setLetter(null); }}>{key}</button>)}
       </div>
     </div>
-    <div role="group" aria-label="Item filters" className="flex items-center gap-1.5 overflow-x-auto py-1">
-      {filters.filter(key => key !== 'Certs' || showCerts).map(key => <button key={key} type="button"
-        className={filterPillClass(activeFilter === key, key === 'No cert' ? 'bad' : key === 'Expiring' ? 'warn' : 'default')}
-        aria-pressed={activeFilter === key} onClick={() => setFilter(key)}>{`${key} (${counts[key]})`}</button>)}
+    <div role="group" aria-label="Item filters" className="-my-1 flex items-center gap-1.5 overflow-x-auto">
+      {filters.filter(key => key !== 'Certs' || showCerts).map(key => renderFilterPill({
+        key, label: `${key} (${counts[key]})`, active: activeFilter === key,
+        tone: key === 'No cert' ? 'bad' : key === 'Expiring' ? 'warn' : 'default',
+        onClick: () => setFilter(key),
+      }))}
     </div>
     {!shown.length ? <p role="status" className="text-sm text-ink-soft">{items.length ? `No matching ${label}.` : `No ${label} listed for this company.`}</p> :
       view === 'Cards' ? <ul className="space-y-2">{shown.map(renderRow)}</ul> :
@@ -247,18 +270,18 @@ export function FactoryItemsCatalog<T extends CatalogItem>({ items, label, certi
           <table className="w-full table-fixed text-start text-xs">
             <colgroup>
               <col />
-              <col className="w-[62px]" />
+              <col className="w-[58px]" />
+              <col className="w-[64px]" />
               <col className="w-[68px]" />
-              <col className="w-[54px]" />
-              <col className="w-9" />
+              <col className="w-11" />
             </colgroup>
             <thead className="sticky top-0 bg-sunken">
               <tr className="border-b border-line text-ink-soft">
-                <th scope="col" className="py-2 ps-2.5 pe-1.5 text-start font-semibold">Item</th>
+                <th scope="col" className="py-2 ps-2.5 pe-1 text-start font-semibold">Item</th>
                 <th scope="col" className="px-1 py-2 text-start font-semibold">Status</th>
                 <th scope="col" className="px-1 py-2 text-start font-semibold">Agency</th>
                 <th scope="col" className="px-1 py-2 text-start font-semibold">Exp</th>
-                <th scope="col" className="py-2 ps-0.5 pe-2 text-center font-semibold">⋯</th>
+                <th scope="col" className="py-2 ps-0 pe-1 text-center font-semibold">⋯</th>
               </tr>
             </thead>
             <tbody>{shown.map(renderRow)}</tbody>
