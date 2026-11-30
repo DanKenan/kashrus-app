@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { SourceMapping, SourceTable } from '../lib/sources';
-import { assignChip, classifySampleVenues, mappingBadge, matchingReady, typeValueCounts, type Samples, type TabData } from '../lib/sourcesSetup';
+import { assignTypeRule, classifySampleVenues, mappingBadge, matchingReady, typeValueCounts, uniqueTypes, type Samples, type TabData } from '../lib/sourcesSetup';
 import { customFieldTypes, isMappedCustomField, type SourceSection, type ValueRule } from '../lib/sourcePreview';
 import { sourceButton, sourceMatchingFields, splitBar, typeAssignments, typeToggle } from './SourceConnectSheet';
 export const setupField = 'min-h-11 w-full min-w-0 rounded-lg border border-line-control bg-surface px-3 text-base text-ink focus-visible:ring-2 focus-visible:ring-gold';
@@ -18,6 +18,7 @@ export function MappingStep({ sheetsEditing, initial, guessed, tables, samples, 
   const [showPreviewList, setShowPreviewList] = useState(false);
   const [newTypeValue, setNewTypeValue] = useState('');
   const [newTypeTarget, setNewTypeTarget] = useState<'factoryValues' | 'foodServiceValues'>('foodServiceValues');
+  const [extraTypes, setExtraTypes] = useState<string[]>([]);
   const [customLabel, setCustomLabel] = useState<Partial<Record<SourceSection, string>>>({});
   const [guesses, setGuesses] = useState(guessed);
   const id = useId();
@@ -103,11 +104,15 @@ export function MappingStep({ sheetsEditing, initial, guessed, tables, samples, 
   const firstCompanyType = firstCompany?.[mapping.companies.type || '']?.trim();
   const ready = matchingReady(mapping);
   const split = classifySampleVenues(companySamples, mapping);
-  const typeRows = typeValueCounts(companySamples, mapping);
+  const typeRows = typeValueCounts(companySamples, mapping, extraTypes);
 
   function addType() {
-    if (busy || !newTypeValue.trim()) return;
-    setMapping(m => assignChip(m, newTypeValue, newTypeTarget));
+    const trimmed = newTypeValue.trim();
+    if (busy || !trimmed) return;
+    setMapping(m => assignTypeRule(m, trimmed, newTypeTarget));
+    if (newTypeTarget === 'factoryValues' && !uniqueTypes(mapping.companies.factoryValues || []).length) {
+      setExtraTypes(prev => uniqueTypes([...prev, trimmed]));
+    }
     setNewTypeValue('');
   }
 
@@ -135,7 +140,15 @@ export function MappingStep({ sheetsEditing, initial, guessed, tables, samples, 
   return <form className="min-w-0 space-y-6" onSubmit={e => {
     e.preventDefault();
     if (busy || !ready) return;
-    const next = { ...mapping };
+    if (subStep === 'map') { setSubStep('split'); return; }
+    const next = {
+      ...mapping,
+      companies: {
+        ...mapping.companies,
+        ...(mapping.companies.factoryValues ? { factoryValues: uniqueTypes(mapping.companies.factoryValues) } : {}),
+        ...(mapping.companies.foodServiceValues ? { foodServiceValues: uniqueTypes(mapping.companies.foodServiceValues) } : {}),
+      },
+    };
     if (sheetsEditing) {
       for (const section of ['companies', 'ingredients', 'products'] as const) {
         const config = { ...next[section] } as Record<string, unknown>;
@@ -281,21 +294,21 @@ export function MappingStep({ sheetsEditing, initial, guessed, tables, samples, 
         {(mapping.companies.type || typeRows.length > 0) && <>
           <h3 className="break-words text-base font-semibold text-ink">Assign by "{mapping.companies.type || 'Type'}" column</h3>
           <p className="text-sm text-ink-soft">Each value appears once — pick where it goes:</p>
-          {typeRows.length ? typeAssignments(typeRows, (value, target) => setMapping(m => assignChip(m, value, target))) :
+          {typeRows.length ? typeAssignments(typeRows, (value, target) => setMapping(m => assignTypeRule(m, value, target))) :
             <p className="text-sm text-ink-soft">No type values found in the sample rows yet. Add a type value below if you know what your column contains.</p>}
+          <div className="flex flex-wrap items-end gap-2 border-t border-line pt-4">
+            <label className="min-w-0 grow basis-40 space-y-1 text-sm text-ink-soft">Add a type value
+              <input id={`${id}-new-type-value`} className={setupField} value={newTypeValue}
+                onChange={e => setNewTypeValue(e.target.value)} onKeyDown={e => {
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  addType();
+                }} />
+            </label>
+            {typeToggle('New type destination', newTypeTarget, setNewTypeTarget)}
+            <button type="button" className={sourceButton} disabled={!newTypeValue.trim()} onClick={addType}>+ Add</button>
+          </div>
         </>}
-        <div className="flex flex-wrap items-end gap-2 border-t border-line pt-4">
-          <label className="min-w-0 grow basis-40 space-y-1 text-sm text-ink-soft">Add a type value
-            <input id={`${id}-new-type-value`} className={setupField} value={newTypeValue}
-              onChange={e => setNewTypeValue(e.target.value)} onKeyDown={e => {
-                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-                e.preventDefault();
-                addType();
-              }} />
-          </label>
-          {typeToggle('New type destination', newTypeTarget, setNewTypeTarget)}
-          <button type="button" className={sourceButton} disabled={!newTypeValue.trim()} onClick={addType}>+ Add</button>
-        </div>
       </fieldset>
       <p className="rounded-xl border border-line bg-warn-bg p-3.5 text-sm text-ink">
         Unmatched or blank types: default to Factory (you can override any single venue anytime in its Company settings).

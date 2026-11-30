@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MappingStep } from '../../src/components/MappingStep.tsx';
+import { mapSourceLists } from '../../src/server/sources/mapping.ts';
+import { classifyPlace } from '../../src/server/inspections/food-service.ts';
 import { FlexibleAirtableWizard, SourceConnectForm } from '../../src/components/SourceConnectSheet.tsx';
 import { emptyMapping } from '../../src/lib/sources.ts';
 import { assignChip, classifySampleVenues, typeValueCounts } from '../../src/lib/sourcesSetup.ts';
@@ -127,6 +129,9 @@ assert.deepEqual(save[0].companies.foodServiceValues, ['Restaurant']);
 await view.click('2. Map');
 assert.ok(button(view, 'Next: Split Factories & Food Service →'));
 await view.submit();
+assert.equal(save.length, 1);
+assert.match(view.text(), /Factories vs Food Service/);
+await view.submit();
 assert.deepEqual(save[1], save[0]);
 
 const noType = await mount(MappingStep, { ...setupProps, initial: {
@@ -134,8 +139,10 @@ const noType = await mount(MappingStep, { ...setupProps, initial: {
 } }).render();
 await noType.click('3. Split');
 assert.match(noType.text(), /No Type column selected yet/);
+assert.equal(noType.find(e => e.type === 'input' && e.props.id?.endsWith('-new-type-value')).length, 0);
 assert.deepEqual(widths(noType), ['100%', '0%']);
 await noType.type('companies.type', 'Type');
+assert.equal(noType.find(e => e.type === 'input' && e.props.id?.endsWith('-new-type-value')).length, 1);
 assert.match(noType.text(), /Assign by "\s*Type\s*" column/);
 assert.equal(choice(noType, 'Cafe: Factory').props['aria-pressed'], true);
 
@@ -205,6 +212,86 @@ await v2.type('Search venues by name', 'Cedar Mills');
 await v2.click(/^\s*Food service\s*$/);
 assert.deepEqual(widths(v2), ['25%', '75%']);
 assert.match(button(v2, 'Food service').props.className, /bg-info-deep text-paper/);
+
+// P2 #1: Clicking an already-active default Factory toggle must NOT activate server factoryValues allowlist!
+const openSave = [];
+const openSamples = {
+  Companies: [
+    { id: 'c1', fields: { Name: 'Cedar Mills', Type: 'Mill' } },
+    { id: 'c2', fields: { Name: 'Hill Bakery', Type: 'Bakery' } },
+    { id: 'c3', fields: { Name: 'Oak Grove Dairy', Type: '' } },
+  ],
+};
+const openView = await mount(MappingStep, {
+  initial: { ...emptyMapping(), companies: { table: 'Companies', name: 'Name', type: 'Type' } },
+  guessed: [], tables, samples: openSamples, busy: false, onBack() {}, onSave(next) { openSave.push(next); },
+}).render();
+await openView.click('Next: Split Factories & Food Service →');
+await openView.click(e => e.props['aria-label'] === 'Mill: Factory');
+await openView.click(e => e.props['aria-label'] === 'Bakery: Food Svc');
+await openView.click(e => e.props['aria-label'] === 'Bakery: Factory');
+await openView.submit();
+assert.equal(openSave.length, 1);
+assert.deepEqual(openSave[0].companies.factoryValues ?? [], []);
+assert.deepEqual(openSave[0].companies.foodServiceValues ?? [], []);
+const mappedAll = mapSourceLists({ companies: openSamples.Companies, ingredients: [], products: [] }, openSave[0]);
+assert.equal(mappedAll.companies.length, 3);
+assert.equal(mappedAll.otherCompanies?.length ?? 0, 0);
+
+// P2 #2: Airtable v1 and v2 must preserve type values containing commas (e.g. "Café, Bakery") without splitting!
+const commaSamples = {
+  Companies: [
+    { id: 'c1', fields: { Name: 'Valley Kitchen', Type: 'Café, Bakery' } },
+    { id: 'c2', fields: { Name: 'Cedar Mills', Type: 'Mill' } },
+  ],
+};
+const v1CommaCalls = recordFetch({
+  '/api/sources/test': { ok: true, access: 'read', tables, samples: commaSamples },
+  'PUT /api/sources/connection': { ok: true },
+});
+const v1Comma = await mount(SourceConnectForm, {
+  ...callbacks,
+  connection: { ...connection, mapping: { ...airtableMapping, companies: { table: 'Companies', name: 'Name', type: 'Type' } } },
+}).render();
+await v1Comma.click('Test connection');
+await v1Comma.click(e => e.props['aria-label'] === 'Café, Bakery: Food Svc');
+assert.deepEqual(widths(v1Comma), ['50%', '50%']);
+await v1Comma.submit();
+assert.deepEqual(v1CommaCalls.at(-1)[2].mapping.companies.foodServiceValues, ['Café, Bakery']);
+assert.deepEqual(v1CommaCalls.at(-1)[2].mapping.companies.factoryValues, []);
+
+const commaTable = { id: 'tblCompanies', name: 'Companies', fields: [
+  { id: 'fldName', name: 'Name', type: 'singleLineText' },
+  { id: 'fldType', name: 'Type', type: 'singleSelect', options: { choices: [{ name: 'Café, Bakery' }, { name: 'Mill' }] } },
+] };
+const v2CommaCalls = recordFetch({
+  '/api/sources/test': { ok: true, access: 'read', tables: [commaTable] },
+  '/api/sources/airtable-mapping/preview': { issues: [], connected: {}, fields: {}, relationships: {}, companies: [] },
+  '/api/sources/connection': { status: 'ok' },
+  '/api/food-service': { candidates: [], places: [] },
+});
+const v2Comma = await mount(FlexibleAirtableWizard, {
+  ...callbacks,
+  connection: { ...connection, mapping: { ...emptyMapping(), version: 2, entities, relationships: [] } },
+}).render();
+await v2Comma.click('Find your Airtable tables');
+await v2Comma.click('Continue');
+await v2Comma.click(e => e.props['aria-label'] === 'Café, Bakery: Food Svc');
+await v2Comma.click('Continue');
+await v2Comma.click('Save connection');
+const v2Put = v2CommaCalls.find(([method]) => method === 'PUT')[2];
+assert.deepEqual(v2Put.mapping.companies.foodServiceValues, ['Café, Bakery']);
+assert.deepEqual(v2Put.mapping.companies.factoryValues, []);
+
+// P2 #3: Blank company type preview must match server classifyPlace even with whitespace-only saved rule strings!
+const wsMapping = { ...emptyMapping(), companies: { table: 'Companies', name: 'Name', type: 'Type', foodServiceValues: ['   '] } };
+const wsSplit = classifySampleVenues({ Companies: [{ id: 'c3', fields: { Name: 'Oak Grove Dairy', Type: '' } }] }, wsMapping);
+assert.equal(classifyPlace({ id: 'c3', type: '' }, wsMapping.companies.foodServiceValues), 'food_service');
+assert.equal(wsSplit.foodService.length, 1);
+assert.equal(wsSplit.factories.length, 0);
+
+// P3 #1: splitBar exposes live region status for screen readers
+assert.match(openView.html(), /role="status"[^>]*aria-live="polite"/);
 
 for (const name of ['MappingStep', 'SourcesSheet']) {
   const source = readFileSync(`src/components/${name}.tsx`, 'utf8');

@@ -80,6 +80,7 @@ await expanded.click('Add field',0);
 await chooseColumn('ingredients.Lot reference','Lot');
 expanded.find(e => e.type === 'select' && !e.props.id && !e.props.disabled)[0].props.onChange({ currentTarget: { value: 'text' } });
 await expanded.render();
+await expanded.click('Next: Split Factories & Food Service →');
 await expanded.submit();
 assert.equal(sheetMapping.ingredients.expiresOn,'Expiry');
 assert.equal(sheetMapping.ingredients['Lot reference'],'Lot');

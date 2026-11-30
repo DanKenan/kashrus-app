@@ -18,7 +18,7 @@ export function canEdit(role: string, connection: SourceConnection | null) { ret
 export function mappingBadge(guessed: boolean) { return guessed ? 'Guessed' : 'Check'; }
 const typeKey = (value: string) => value.trim().toLowerCase();
 
-function uniqueTypes(values: string[]): string[] {
+export function uniqueTypes(values: string[]): string[] {
   const seen = new Set<string>();
   return values.map(value => value.trim()).filter(value => {
     const key = typeKey(value);
@@ -39,9 +39,24 @@ export function assignChip(mapping: SourceMapping, value: string, target: 'facto
   } };
 }
 
+// Preserves the server's open default-Factory behavior when no explicit factoryValues allowlist is active.
+export function assignTypeRule(mapping: SourceMapping, value: string, target: 'factoryValues' | 'foodServiceValues'): SourceMapping {
+  const key = typeKey(value);
+  if (!key) return mapping;
+  if (target === 'foodServiceValues') return assignChip(mapping, value, 'foodServiceValues');
+  const existingFactories = uniqueTypes(mapping.companies.factoryValues || []);
+  if (existingFactories.length) return assignChip(mapping, value, 'factoryValues');
+  const nextFood = uniqueTypes((mapping.companies.foodServiceValues || []).filter(entry => typeKey(entry) !== key));
+  return { ...mapping, companies: {
+    ...mapping.companies,
+    ...(mapping.companies.factoryValues ? { factoryValues: [] } : {}),
+    ...(mapping.companies.foodServiceValues || nextFood.length ? { foodServiceValues: nextFood } : {}),
+  } };
+}
+
 type TypeValueCount = { value: string; count: number; target: 'factory' | 'food_service' };
 
-export function typeValueCounts(samples: Samples, mapping: SourceMapping): TypeValueCount[] {
+export function typeValueCounts(samples: Samples, mapping: SourceMapping, extraValues: string[] = []): TypeValueCount[] {
   const { table, type, factoryValues = [], foodServiceValues = [] } = mapping.companies;
   const foodKeys = new Set(foodServiceValues.map(typeKey));
   const counts = new Map<string, TypeValueCount>();
@@ -55,7 +70,7 @@ export function typeValueCounts(samples: Samples, mapping: SourceMapping): TypeV
   }
   for (const { fields } of samples[table] || []) record((type && fields[type]) || '', 1);
   const observed = [...counts.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
-  for (const value of [...factoryValues, ...foodServiceValues]) record(value, 0);
+  for (const value of [...factoryValues, ...foodServiceValues, ...extraValues]) record(value, 0);
   return [...observed, ...[...counts.values()].filter(row => row.count === 0)];
 }
 
@@ -71,8 +86,8 @@ export function classifySampleVenues(samples: Samples, mapping: SourceMapping) {
     const rawType = (type && fields[type]) || '';
     const key = typeKey(rawType);
     const venue = { id, name: fields[name]?.trim() || 'Untitled venue', type: rawType };
-    if (key && foodKeys.has(key)) foodService.push({ ...venue, reason: 'rule' });
-    else factories.push({ ...venue, reason: key && factoryKeys.has(key) ? 'rule' : 'default' });
+    if (foodKeys.has(key)) foodService.push({ ...venue, reason: 'rule' });
+    else factories.push({ ...venue, reason: factoryKeys.has(key) ? 'rule' : 'default' });
   }
   return { total: rows.length, factories, foodService };
 }
