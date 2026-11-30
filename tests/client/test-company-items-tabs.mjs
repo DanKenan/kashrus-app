@@ -57,7 +57,7 @@ assert.deepEqual(tabs(sheet).map(({ label, el }) => [label, el.props['aria-selec
 assert.match(sheet.html(), /cRc.*No certification on file/);
 assert.doesNotMatch(sheet.html(), /Product 1/);
 const catalog = await openCatalog(sheet);
-await catalog.click(e => e.props['aria-label'] === 'Item actions');
+await catalog.click(e => e.props['aria-label'] ?.startsWith('Actions for '));
 catalog.buttons().find(({ label }) => label === 'Mark as Group 1').el.props.onClick();
 await sheet.click('Products (26)');
 assert.match((await openCatalog(sheet)).text(), /Product 1 .*Pareve \| Passover/);
@@ -89,7 +89,7 @@ globalThis.fetch = async (url, options) => {
 const markFailure = await mount(CompanyItemsSheet, props).render();
 {
   const items = await openCatalog(markFailure);
-  await items.click(e => e.props['aria-label'] === 'Item actions');
+  await items.click(e => e.props['aria-label'] ?.startsWith('Actions for '));
   await items.click('Mark as Group 1');
   await markFailure.render();
 }
@@ -101,7 +101,7 @@ assert.equal(errorListReads, 1);
 await markFailure.click('Ingredients (29)');
 {
   const items = await openCatalog(markFailure);
-  await items.click(e => e.props['aria-label'] === 'Item actions');
+  await items.click(e => e.props['aria-label'] ?.startsWith('Actions for '));
   await items.click('Mark as Group 1');
   await markFailure.render();
 }
@@ -160,7 +160,7 @@ for (const [connection, target] of [[airtable, 'company'], [sheets, 'sheet']]) {
     assert.match(lists.html(), /aria-label="Products \(26\)"/);
     assert.match(lists.html(), />Add product</);
     const products = await openCatalog(lists);
-    await products.click(e => e.props['aria-label'] === 'Item actions');
+    await products.click(e => e.props['aria-label'] ?.startsWith('Actions for '));
     assert.match(products.html(), />Edit</);
     child(lists, VisitSheet).props.onClose();
   } else {

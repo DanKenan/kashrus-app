@@ -132,17 +132,13 @@ export function FactoriesScreen({ isOpen: requestedOpen, onClose: requestedClose
           if (generation.current === request) { setCompanies(result.companies || []); setVisitGroup1Label(result.group1Label ?? 'Group 1'); }
           return;
         }
-        const connectionRequest = apiFetch('/api/sources/connection');
-        const factoriesRequest = sourceRequest('/api/factories').then(result => ({ result }), error => ({ error }));
-        const response = await connectionRequest;
+        const response = await apiFetch('/api/sources/connection');
         const next = response.status === 404 ? { sourceType: null } : await response.json();
         if (response.status !== 404 && (!response.ok || next.error && !next.sourceType)) throw new Error(next.error || "Couldn't load the connection. Try again.");
         let list: Factory[] = [];
         let status = {};
         if (next.sourceType && next.status !== 'recovering') {
-          const outcome = await factoriesRequest;
-          if ('error' in outcome) throw outcome.error;
-          const result = outcome.result;
+          const result = await sourceRequest('/api/factories');
           list = result.companies || [];
           status = result.status || {};
         }
@@ -297,7 +293,7 @@ export function FactoriesScreen({ isOpen: requestedOpen, onClose: requestedClose
               {!company.removalPending && <button type="button" className={sourceButton} onClick={() => setSelectedCompany(company)}>Ingredients &amp; Products</button>}
               <button type="button" className={sourceButton} title={report ? `${report.count} recent ${report.count === 1 ? 'report' : 'reports'}` : undefined} onClick={() => setReportsOpen({ companyId: company.id, companyName: company.name })}>Reports{report ? ` (${report.count})` : ''}</button>
               {!company.removalPending && <button type="button" className={sourceButton} onClick={() => setCompanyScreen(company)}>Details ›</button>}
-              {(canFlip || canSchedule) && <button type="button" aria-label="More actions" aria-expanded={more === company.id}
+              {(canFlip || canSchedule) && <button type="button" aria-label={`More actions for ${company.name}`} aria-expanded={more === company.id}
                 aria-controls={`${id}-actions-${company.id}`} className={`${sourceButton} min-w-11`}
                 data-escape-disclosure={more === company.id}
                 onKeyDown={event => { if (event.key === 'Escape' && more === company.id) { event.stopPropagation(); setMore(null); } }}

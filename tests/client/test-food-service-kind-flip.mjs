@@ -72,11 +72,11 @@ const factories = role => mount(FactoriesScreen, { role, isOpen: true, timeZone:
 const food = role => mount(FoodServiceScreen, { role, userId: 'demo', agencyId: 'demo', timeZone: 'UTC', onClose() {} }).render();
 
 async function openMore(board, id) {
-  const buttons = board.find(e => e.props['aria-label'] === 'More actions');
+  const buttons = board.find(e => e.props['aria-label'] ?.startsWith('More actions for '));
   const card = board.find(e => e.type === 'li' && e.key === id)[0];
-  const trigger = card.props.children.flatMap(child => child?.props?.children ?? []).find(e => e?.props?.['aria-label'] === 'More actions');
+  const trigger = card.props.children.flatMap(child => child?.props?.children ?? []).find(e => e?.props?.['aria-label'] ?.startsWith('More actions for '));
   assert.ok(trigger);
-  if (!trigger.props['aria-expanded']) await board.click(e => e.props['aria-label'] === 'More actions', buttons.indexOf(trigger));
+  if (!trigger.props['aria-expanded']) await board.click(e => e.props['aria-label'] ?.startsWith('More actions for '), buttons.indexOf(trigger));
 }
 let board = await factories('admin');
 assert.equal(controls(board).length, 0);

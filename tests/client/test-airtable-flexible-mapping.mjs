@@ -123,9 +123,9 @@ try {
     const catalog = findCatalog(sheet.tree());
     assert.equal(catalog.type, FactoryItemsCatalog);
     const items = await mount(FactoryItemsCatalog, catalog.props).render();
-    assert.equal(items.find(element => element.props['aria-label'] === 'Item actions').length > 0, isAdmin);
+    assert.equal(items.find(element => element.props['aria-label'] ?.startsWith('Actions for ')).length > 0, isAdmin);
     if (isAdmin) {
-      await items.click(element => element.props['aria-label'] === 'Item actions');
+      await items.click(element => element.props['aria-label'] ?.startsWith('Actions for '));
       assert.ok(button(items, 'Mark as Group 1'));
     }
     await sheet.click('Products');

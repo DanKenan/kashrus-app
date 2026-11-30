@@ -52,7 +52,7 @@ await sheet.click('Products (1)');
 assert.match(sheet.html(), /Test Product/);
 assert.doesNotMatch(sheet.text(), /Group 1|Use source value/);
 assert.deepEqual(sheet.find(e => e.type === 'button' && e.props.role !== 'tab').map(e => e.props['aria-label']), ['Close']);
-await screen.click(e => e.props['aria-label'] === 'More actions');
+await screen.click(e => e.props['aria-label'] ?.startsWith('More actions for '));
 await screen.click('Set visit schedule');
 const editorProps = screen.tree().props.children.find(e => e?.type === VisitScheduleEditor).props;
 assert.equal(editorProps.isAdmin, false);

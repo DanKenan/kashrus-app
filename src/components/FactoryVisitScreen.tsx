@@ -305,11 +305,12 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
   const pendingNote = useRef<VisitDraft | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [noteDirty, setNoteDirty] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(true);
   const generation = useRef(0);
   const draftRef = useRef(draft); draftRef.current = draft;
   const update = (next: VisitDraft) => {
-    try { buildPayload(next, ANSWER_PHOTO_MAX_CHARS); saveDraft(localStorage, scope, next); setDraft(next); setError(''); return true; }
-    catch (e) { setError(e instanceof Error ? e.message : 'The draft could not be saved on this phone.'); return false; }
+    try { buildPayload(next, ANSWER_PHOTO_MAX_CHARS); saveDraft(localStorage, scope, next); setDraft(next); setDraftSaved(true); setError(''); return true; }
+    catch (e) { setDraftSaved(false); setError(e instanceof Error ? e.message : 'The draft could not be saved on this phone.'); return false; }
   };
   function flushNote() {
     clearTimeout(noteTimer.current);
@@ -328,6 +329,7 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
     pendingNote.current = next;
     setDraft(next);
     setNoteDirty(true);
+    setDraftSaved(false);
     clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(flushNote, 250);
   };
@@ -389,9 +391,14 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
     Assigned: pickerRows.filter(row => row.factory.assigned).length,
     Overdue: pickerRows.filter(row => row.rank === 0).length,
   }), [pickerRows]);
+  const showAssignedFilter = pickerCounts.Assigned > 0 && pickerCounts.Assigned < pickerCounts.All;
+  const activePickerFilter = pickerFilter === 'Assigned' && !showAssignedFilter ? 'All' : pickerFilter;
+  useEffect(() => {
+    if (pickerFilter === 'Assigned' && !showAssignedFilter) setPickerFilter('All');
+  }, [pickerFilter, showAssignedFilter]);
   const visibleFactories = useMemo(() => pickerRows.filter(({ factory, rank }) =>
-    (pickerFilter === 'All' || pickerFilter === 'Assigned' && !!factory.assigned || pickerFilter === 'Overdue' && rank === 0) &&
-    matchesFields(query.trim().toLocaleLowerCase(), [factory.name, factory.brand, factory.plant])), [pickerRows, pickerFilter, query]);
+    (activePickerFilter === 'All' || activePickerFilter === 'Assigned' && !!factory.assigned || activePickerFilter === 'Overdue' && rank === 0) &&
+    matchesFields(query.trim().toLocaleLowerCase(), [factory.name, factory.brand, factory.plant])), [pickerRows, activePickerFilter, query]);
   useEffect(() => {
     let active = true;
     const savedFactories: Factory[] = [];
@@ -432,7 +439,7 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
       const saved = restoreDraft(localStorage, scope, next);
       const value = saved?.draft || newDraft(next, crypto.randomUUID(), new Date().toISOString());
       saveDraft(localStorage, scope, value); setList(next); setDraft(value); setRestored(!!saved); setListChanged(!!saved?.listChanged); setReview(false); setSent(null); setSheet(value.editor || null);
-      setTab('ingredients'); setItemQuery(''); setItemFilter('All'); setInfoOpen(false); setShowReviewed(false);
+      setTab('ingredients'); setItemQuery(''); setItemFilter('All'); setInfoOpen(false); setShowReviewed(false); setDraftSaved(true); setNoteDirty(false);
     } catch (e) { if (generation.current === request) setError(e instanceof Error ? e.message : 'Could not open the factory.'); }
     finally { if (generation.current === request) setLoading(false); }
   };
@@ -441,8 +448,8 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
   const editSheet = (editor: DraftEditor | null) => {
     if (!draftRef.current || !flushNote()) return;
     const next = { ...draftRef.current, editor: editor || undefined };
-    try { saveDraft(localStorage, scope, next); setDraft(next); setSheet(editor); }
-    catch { setError('The draft could not be saved on this phone.'); }
+    try { saveDraft(localStorage, scope, next); setDraft(next); setDraftSaved(true); setSheet(editor); }
+    catch { setDraftSaved(false); setError('The draft could not be saved on this phone.'); }
   };
   const editAlert = (kind: Kind, itemId: string) => {
     const previous = marksByKey.get(markKey(kind, itemId));
@@ -516,19 +523,19 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
                   aria-expanded={infoOpen} aria-controls={`${id}-info`} onClick={() => setInfoOpen(!infoOpen)}>Info {infoOpen ? '▾' : '›'}</button>
               </div>
             </div>
-            {!noteDirty && <span className={`${pill} bg-ok-bg text-ok`}>Saved</span>}
+            {draftSaved && !noteDirty && !error ? <span className={`${pill} bg-ok-bg text-ok`}>Saved</span> : !draftSaved && error ? <span className={`${pill} bg-bad-bg text-bad`}>Not saved</span> : null}
           </div>
-          {/* Keep place info mounted across toggles so it loads once per opened factory. */}
-          <div key={list.company.id} id={`${id}-info`} hidden={!infoOpen}><PlaceInfoCard placeId={list.company.id} /></div>
           {!pending && !review && <>
             <VisitProgress counts={activeCounts} total={activeItems.size} />
             {renderSegmentedTabs({ id, label: "Visit checklist", selected: tab, onSelect: key => { setTab(key); if (root.current) root.current.scrollTop = 0; }, tabs: [
               { key: 'ingredients', label: `Ingredients (${list.ingredients.length})` },
               { key: 'products', label: `Products (${list.products.length})` },
-              { key: 'off-list', label: `Off-list (${counts.offList})` },
+              { key: 'off-list', label: `Off-list (${counts.offList + findings.removed.length})` },
             ] })}
           </>}
         </header>
+        {/* Keep place info mounted outside the sticky header so expanding it never obscures the checklist on short screens. */}
+        <div key={list.company.id} id={`${id}-info`} hidden={!infoOpen}><PlaceInfoCard placeId={list.company.id} /></div>
         {!pending && !review && (['ingredients', 'products', 'off-list'] as const).filter(key => key !== tab).map(key =>
           <div key={key} role="tabpanel" id={`${id}-${key}`} aria-labelledby={`${id}-${key}-tab`} hidden />)}
         {error && <p role="alert" className="break-words text-bad">{error}</p>}
@@ -585,8 +592,8 @@ export function FactoryVisitScreen({ userId, agencyId, timeZone, onClose }: Prop
         {error && <p role="alert" className="break-words text-bad">{error}</p>}
         <input dir="auto" name="factory-search" type="search" aria-label="Search factories" placeholder="Search factories…" className={input} value={query} onChange={event => setQuery(event.target.value)} />
         <div role="group" aria-label="Factory filters" className="flex flex-wrap gap-2">
-          {pickerFilters.filter(key => key !== 'Assigned' || pickerCounts.Assigned > 0 && pickerCounts.Assigned < pickerCounts.All).map(key =>
-            <button key={key} type="button" className={catalogButton} aria-pressed={pickerFilter === key}
+          {pickerFilters.filter(key => key !== 'Assigned' || showAssignedFilter).map(key =>
+            <button key={key} type="button" className={catalogButton} aria-pressed={activePickerFilter === key}
               onClick={() => setPickerFilter(key)}>{`${key} (${pickerCounts[key]})`}</button>)}
         </div>
         {(loading || !factories) && <p role="status">Loading factories…</p>}

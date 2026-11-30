@@ -48,9 +48,11 @@ globalThis.fetch = async url => {
   assert.fail('Unexpected endpoint ' + url);
 };
 const hub = await mount(FactoriesScreen, props).render();
-assert.ok(calls.includes('/api/factories'), 'Factories fetch starts while the connection request is pending');
+assert.ok(!calls.includes('/api/factories'), 'Factories fetch must wait for connection check (no extra backend call)');
 releaseConnection(Response.json(source));
 await hub.render();
+assert.ok(calls.includes('/api/factories'), 'Factories fetch runs once connection is ok');
+assert.ok(hub.find(el => el.props['aria-label'] === 'More actions for Hill Bakery').length > 0, 'Company-specific More actions aria-label');
 const hubTab = key => hub.click(element => element.props.role === 'tab' && element.props.id.endsWith(`-${key}-tab`));
 const hubCards = () => hub.find(element => element.type === 'li').map(element => element.key);
 assert.deepEqual(hubCards(), ['1', '0', '2']);
@@ -130,7 +132,7 @@ for (const [filter, expected] of [['Expiring (2)', [names[0], names[2]]], ['No c
   expected.forEach(name => assert.ok(catalog.text().includes(name)));
 }
 assert.ok(!catalog.buttons().some(button => button.label === 'Edit'));
-await catalog.click(element => element.props['aria-label'] === 'Item actions');
+await catalog.click(element => element.props['aria-label'] ?.startsWith('Actions for '));
 await catalog.click('Edit');
 assert.equal(edited, 'b');
 await catalog.click('Grid');
@@ -203,4 +205,105 @@ await visit.type('report-note', 'Moshe');
 await visit.click('Send report');
 assert.equal(readOutbox(localStorage, scope)[0].draft.note, 'Moshe');
 assert.match(visit.text(), /Saved on this phone — it will be sent automatically/);
+
+// --- Review Round 1 regression tests (P2-1..4, P3-1..6) ---
+// P2-1: No /api/factories request when disconnected, recovering, or connection fails
+for (const [label, connResp] of [
+  ['disconnected', () => Response.json({ sourceType: null }, { status: 404 })],
+  ['recovering', () => Response.json({ sourceType: 'airtable', status: 'recovering' })],
+  ['connection-error', () => Response.json({ error: 'Offline' }, { status: 500 })],
+]) {
+  const seen = [];
+  globalThis.fetch = async url => {
+    seen.push(url);
+    if (url === '/api/sources/connection') return connResp();
+    if (url === '/api/inspections/schedule') return Response.json(schedule);
+    if (url.startsWith('/api/inspections/reports?')) return Response.json({ reports: [] });
+    if (url === '/api/factories') return Response.json({ companies });
+    return Response.json({});
+  };
+  const m = mount(FactoriesScreen, props); await m.render();
+  assert.equal(seen.filter(u => u === '/api/factories').length, 0, `No /api/factories call when ${label}`);
+  m.unmount?.();
+}
+
+// P2-2 (symbolRequired: false), P2-3 (distinct DPM + statusRaw), P3-1 (Certs filter reset), P3-2 (Grid collapse closes letter), P3-6 (item-specific aria-label)
+{
+  const itemsWithFlags = [
+    {
+      id: 'sym-false', name: 'Valley Cream', brand: 'Oak Grove Dairy', dpm: 'dairy',
+      statusRaw: 'Chalav Yisrael / Passover', certifyingAgency: 'OU', symbolRequired: false,
+      attachments: [{ id: 'f1', filename: 'letter.pdf' }],
+    },
+    {
+      id: 'sym-true', name: 'Cedar Salt', dpm: 'pareve', statusRaw: 'Pareve',
+      certifyingAgency: 'OK', symbolRequired: true,
+    },
+  ];
+  const cat = await mount(FactoryItemsCatalog, {
+    items: itemsWithFlags, label: 'ingredients', showAttachments: true,
+    actions: item => React.createElement('button', { type: 'button' }, `Edit ${item.name}`),
+  }).render();
+  assert.match(cat.text(), /Dairy/, 'DPM pill shown');
+  assert.match(cat.text(), /Chalav Yisrael \/ Passover/, 'Distinct raw status preserved alongside DPM');
+  assert.match(cat.text(), /Symbol not req\./, 'Explicit symbolRequired: false preserved in Cards');
+  assert.ok(cat.find(el => el.props['aria-label'] === 'Actions for Valley Cream').length === 1, 'Item-specific Actions aria-label');
+  // P3-1: Select Certs filter, then remove final attachment -> resets cleanly to All
+  await cat.click('Certs (1)');
+  assert.doesNotMatch(cat.text(), /Cedar Salt/);
+  await cat.render({ items: itemsWithFlags.map(x => ({ ...x, attachments: [] })) });
+  assert.match(cat.text(), /Cedar Salt/, 'Deleting last cert resets Certs filter to All');
+  assert.equal(cat.find(el => el.type === 'button' && el.props['aria-pressed'] === true && String(el.props.children).startsWith('All')).length, 1);
+
+  // P3-2 + P2-2 in Grid view: expand row, open Letter, collapse row, reopen -> Letter must be closed
+  await cat.render({ items: itemsWithFlags });
+  await cat.click('Grid');
+  await cat.click(el => el.props['aria-label'] === 'Actions for Valley Cream');
+  assert.match(cat.text(), /Symbol not req\./, 'Explicit symbolRequired: false preserved in Grid');
+  await cat.click('Letter (1)');
+  assert.match(cat.text(), /letter\.pdf/);
+  await cat.click(el => el.props['aria-label'] === 'Actions for Valley Cream');
+  await cat.click(el => el.props['aria-label'] === 'Actions for Valley Cream');
+  assert.doesNotMatch(cat.text(), /letter\.pdf/, 'Collapsing Grid row resets certificate disclosure');
+}
+
+// P2-4 (PlaceInfoCard outside sticky header), P3-4 (Off-list tab includes removed findings), P3-5 (Saved badge clears on storage error)
+{
+  const factoryList = {
+    company: { id: 'f-reg', name: 'Valley Kitchen' },
+    refreshedAt: '2026-11-30T08:00:00Z',
+    listVersion: 'v2',
+    ingredients: [{ id: 'ing-1', name: 'Flour' }],
+    products: [],
+  };
+  const draftScope = visitScope('user-1', 'agency-1');
+  const seeded = setMark(newDraft({ ...factoryList, listVersion: 'v1', ingredients: [...factoryList.ingredients, { id: 'removed-99', name: 'Old Vanilla' }] }, 'rep-reg', '2026-11-30T07:00:00Z'), 'ingredient', 'removed-99', { status: 'alert', note: 'Old batch' });
+  saveDraft(localStorage, draftScope, seeded);
+  globalThis.fetch = async url => {
+    if (url === '/api/visits/factories') return Response.json({ today, companies: [{ id: 'f-reg', name: 'Valley Kitchen', ingredientCount: 1, productCount: 0, assigned: true }] });
+    if (url === '/api/visits/factories/f-reg') return Response.json(factoryList);
+    if (url.startsWith('/api/visits/places/')) return Response.json({ address: '100 Main St', phone: '555-0100' });
+    return Response.json({});
+  };
+  const v = mount(FactoryVisitScreen, { isOpen: true, agencyId: 'agency-1', userId: 'user-1', timeZone: 'UTC', onClose() {} }); await v.render();
+  await v.click(el => el.props['data-visit-factory'] === 'f-reg');
+  // P2-4: place info div is NOT inside sticky <header>
+  const stickyHeaders = v.find(el => el.type === 'header' && String(el.props.className || '').includes('sticky'));
+  assert.equal(stickyHeaders.length, 1);
+  const infoInsideHeader = JSON.stringify(stickyHeaders[0]).includes('placeId');
+  assert.equal(infoInsideHeader, false, 'PlaceInfoCard container must live outside sticky header');
+  // P3-4: Off-list tab count includes removed-item finding (0 off-list + 1 removed = 1)
+  assert.match(v.text(), /Off-list \(1\)/, 'Off-list tab reflects removed historical findings');
+  // P3-5: Storage failure hides green Saved badge and shows Not saved
+  const origSet = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('QuotaExceeded'); };
+  try {
+    await v.click('+ Off-list');
+    assert.match(v.text(), /Not saved/);
+    assert.doesNotMatch(v.html(), /bg-ok-bg text-ok">Saved</);
+  } finally {
+    localStorage.setItem = origSet;
+  }
+}
+
 console.log('Factories redesign: hub, catalog, visit picker, checklist, review and draft flush passed.');

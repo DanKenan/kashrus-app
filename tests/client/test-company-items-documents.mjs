@@ -29,7 +29,7 @@ assert.match(list.html(),/Products \(26\)/);
 assert.equal(list.html().split('cRc').length,2);
 assert.match(list.html(),/No certification on file/);
 const liveCatalog = await openCatalog(list);
-await liveCatalog.click(e => e.props['aria-label'] === 'Item actions');
+await liveCatalog.click(e => e.props['aria-label'] ?.startsWith('Actions for '));
 assert.match(liveCatalog.html(), />Edit</);
 await liveCatalog.click('Letter (1)');
 assert.match(liveCatalog.html(), /Replace PDF/);
@@ -118,7 +118,7 @@ for (const decision of ['accept','abandon']) {
 globalThis.fetch = async () => Response.json({...snapshot,recovery:true});
 await list.render({...props,revision:2});
 const catalog = await openCatalog(list);
-await catalog.click(e => e.props['aria-label'] === 'Item actions');
+await catalog.click(e => e.props['aria-label'] ?.startsWith('Actions for '));
 assert.match(catalog.html(), />Edit</);
 await catalog.click('Letter (1)');
 assert.doesNotMatch(catalog.html(), /Replace PDF/);

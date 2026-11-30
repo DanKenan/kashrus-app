@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { SourceAttachment } from '../lib/sources';
 
 export interface CatalogItem {
@@ -101,29 +101,49 @@ export function FactoryItemsCatalog<T extends CatalogItem>({ items, label, certi
     return result;
   }, { All: rows.length, Expiring: 0, 'No cert': 0, Certs: 0 }), [rows]);
   const showCerts = certificatesSupported || counts.Certs > 0;
+  const activeFilter = filter === 'Certs' && !showCerts ? 'All' : filter;
+  useEffect(() => {
+    if (filter === 'Certs' && !showCerts) setFilter('All');
+  }, [filter, showCerts]);
   const needle = query.trim().toLocaleLowerCase();
   const shown = useMemo(() => rows.filter(({ item, expiring, noCert, hasFiles }) =>
     matchesFields(needle, [item.name, item.brand, item.plant, item.certifyingAgency, item.code, item.statusRaw, item.dpm]) &&
-    (filter === 'All' || filter === 'Expiring' && expiring || filter === 'No cert' && noCert || filter === 'Certs' && (!showCerts || hasFiles))),
-  [rows, needle, filter, showCerts]);
+    (activeFilter === 'All' || activeFilter === 'Expiring' && expiring || activeFilter === 'No cert' && noCert || activeFilter === 'Certs' && hasFiles)),
+  [rows, needle, activeFilter]);
   const toggle = (itemId: string, trigger: HTMLElement | null) => {
     actionTrigger.current = trigger;
-    setExpanded(current => current === itemId ? null : itemId);
+    const closing = expanded === itemId;
+    setExpanded(closing ? null : itemId);
+    if (closing && letter === itemId) setLetter(null);
   };
 
   function renderRow(row: typeof rows[number], index: number) {
     const { item, noCert, expired, expiring } = row;
     const panelId = `${id}-${index}`;
-    const status = item.dpm === 'dairy_equipment' ? 'DE' : item.dpm ? item.dpm[0].toUpperCase() + item.dpm.slice(1) : item.statusRaw;
-    const statusPill = status && <ItemPill tone={kosherTone(item.dpm || status)}>{status}</ItemPill>;
+    const dpmLabel = item.dpm === 'dairy_equipment' ? 'DE' : item.dpm ? item.dpm[0].toUpperCase() + item.dpm.slice(1) : '';
+    const rawStatus = item.statusRaw?.trim() || '';
+    const sameStatus = !!dpmLabel && !!rawStatus && (
+      rawStatus.toLowerCase() === dpmLabel.toLowerCase() ||
+      (item.dpm === 'dairy_equipment' && /^(d\.?e\.?|dairy[\s_-]+equipment)$/i.test(rawStatus))
+    );
+    const statusPill = (dpmLabel || rawStatus) && <span className="inline-flex flex-wrap items-center gap-1">
+      {dpmLabel && <ItemPill tone={kosherTone(item.dpm || dpmLabel)}>{dpmLabel}</ItemPill>}
+      {rawStatus && !sameStatus && <ItemPill tone={dpmLabel ? neutral : kosherTone(rawStatus)}>{rawStatus}</ItemPill>}
+    </span>;
     const agency = <ItemPill tone={noCert ? 'bg-bad-bg text-bad font-medium' : 'bg-gold-wash text-gold-ink font-medium'}>
       {item.certifyingAgency?.trim() || (view === 'Grid' ? <abbr title="No certification on file" className="no-underline">No cert</abbr> : 'No certification on file')}
     </ItemPill>;
     const expiry = item.expiresOn && <ItemPill tone={expired ? 'bg-bad-bg text-bad' : expiring ? 'bg-warn-bg text-warn' : neutral}>
       {view === 'Cards' ? `Expires ${item.expiresOn}` : item.expiresOn}
     </ItemPill>;
+    const symbolRaw = item.symbolRaw?.trim() || '';
+    const symbolText = item.symbolRequired === true
+      ? (symbolRaw ? `Symbol req. · ${symbolRaw}` : 'Symbol req.')
+      : item.symbolRequired === false
+        ? (symbolRaw ? `Symbol not req. · ${symbolRaw}` : 'Symbol not req.')
+        : symbolRaw ? `Symbol · ${symbolRaw}` : '';
     const extra = <>{item.code && <ItemPill tone={`${neutral} font-mono`}>{item.code}</ItemPill>}
-      {(item.symbolRequired || item.symbolRaw) && <ItemPill tone={neutral}>Symbol req.{item.symbolRaw ? ` · ${item.symbolRaw}` : ''}</ItemPill>}</>;
+      {symbolText && <ItemPill tone={neutral}>{symbolText}</ItemPill>}</>;
     const filePanel = certificate?.(item) || (row.hasFiles && <ul>{item.attachments?.map(file => <li key={file.id} dir="auto">{file.filename}</li>)}</ul>);
     const files = filePanel && <button type="button" className={catalogButton} aria-expanded={letter === item.id}
       aria-controls={`${panelId}-letter`} onClick={() => setLetter(letter === item.id ? null : item.id)}>
@@ -133,11 +153,11 @@ export function FactoryItemsCatalog<T extends CatalogItem>({ items, label, certi
     const open = expanded === item.id;
     const name = <><span dir="auto" className="block break-words font-semibold">{item.name}</span>
       {(item.brand || item.plant) && <span dir="auto" className="block break-words text-sm text-ink-soft">{[item.brand, item.plant].filter(Boolean).join(' · ')}</span>}</>;
-    const menuButton = <button type="button" aria-label="Item actions" aria-expanded={open} aria-controls={panelId}
+    const menuButton = <button type="button" data-item-actions="true" aria-label={`Actions for ${item.name}`} aria-expanded={open} aria-controls={panelId}
       className={`${catalogButton} min-w-11`} onClick={event => toggle(item.id, event.currentTarget)}>⋯</button>;
     const letterPanel = <div id={`${panelId}-letter`}>{letter === item.id && filePanel}</div>;
     if (view === 'Grid') return <React.Fragment key={item.id}>
-      <tr className="cursor-pointer border-b border-line" onClick={event => toggle(item.id, event.currentTarget.querySelector('[aria-label="Item actions"]'))}>
+      <tr className="cursor-pointer border-b border-line" onClick={event => toggle(item.id, event.currentTarget.querySelector('[data-item-actions="true"]'))}>
         <td className="px-2"><button type="button" aria-expanded={open} aria-controls={panelId}
           className="min-h-11 w-full py-1 text-start focus-visible:ring-2 focus-visible:ring-gold"
           onClick={event => { event.stopPropagation(); toggle(item.id, event.currentTarget); }}>{name}</button></td>
@@ -181,7 +201,7 @@ export function FactoryItemsCatalog<T extends CatalogItem>({ items, label, certi
     </div>
     <div role="group" aria-label="Item filters" className="flex flex-wrap gap-2">
       {filters.filter(key => key !== 'Certs' || showCerts).map(key => <button key={key} type="button" className={catalogButton}
-        aria-pressed={filter === key} onClick={() => setFilter(key)}>{`${key} (${counts[key]})`}</button>)}
+        aria-pressed={activeFilter === key} onClick={() => setFilter(key)}>{`${key} (${counts[key]})`}</button>)}
     </div>
     {!shown.length ? <p role="status" className="text-ink-soft">{items.length ? `No matching ${label}.` : `No ${label} listed for this company.`}</p> :
       view === 'Cards' ? <ul className="space-y-2">{shown.map(renderRow)}</ul> :

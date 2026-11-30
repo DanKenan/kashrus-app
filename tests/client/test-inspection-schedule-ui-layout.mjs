@@ -52,7 +52,7 @@ try {
   const card = screen.find(e => e.type === 'li')[0];
   assert.equal(card.type, 'li'); assert.match(card.props.className, /border-line bg-surface/);
   assert.equal(card.props.children[0].type, 'div');
-  await screen.click(e => e.props['aria-label'] === 'More actions');
+  await screen.click(e => e.props['aria-label'] ?.startsWith('More actions for '));
   assert.ok(screen.buttons().some(button => button.label === 'Set visit schedule'));
   assert.ok(!Array.isArray(card.props.children[0].props.children) || !card.props.children[0].props.children.some(child => child?.type === 'button'));
   await screen.click('Set visit schedule');

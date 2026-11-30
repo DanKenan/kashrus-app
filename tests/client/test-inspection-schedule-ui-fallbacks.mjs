@@ -20,7 +20,7 @@ globalThis.fetch = async url => {
   throw Error(`Unexpected request: ${url}`);
 };
 const factories = mount(FactoriesScreen, { isOpen: true, role: 'coordinator', timeZone: 'UTC', onClose() {} }); await factories.render();
-await factories.click(e => e.props['aria-label'] === 'More actions');
+await factories.click(e => e.props['aria-label'] ?.startsWith('More actions for '));
 const scheduleButton = () => factories.find(e => e.type === 'button' && e.props.children === 'Set visit schedule')[0];
 function assertUnavailable() {
   assert.match(factories.text(), /Test Assigned Company/);

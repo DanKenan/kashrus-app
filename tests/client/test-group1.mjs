@@ -39,7 +39,7 @@ try {
   assert.match(catalog.text(), /OU-DE/);
   assert.ok(sheet.html().includes('bg-info-bg text-info">DE</span>')); // Render the shared chip component.
   assert.doesNotMatch(catalog.text(), /Dairy_equipment/);
-  await catalog.click(e => e.props['aria-label'] === 'Item actions');
+  await catalog.click(e => e.props['aria-label'] ?.startsWith('Actions for '));
   const button = catalog.buttons().find(b => b.label === 'Mark as Group 1').el;
   button.props.onClick(); button.props.onClick(); await sheet.render();
   assert.equal(calls.filter(c => c[1] === 'PUT').length, 1);
