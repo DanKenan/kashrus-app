@@ -48,13 +48,14 @@ try {
   const data = { today, timeZone: 'America/Chicago', settings: { countFrom: 'planned', mashgichimSeeAll: true }, companies: [company], people: { mashgichim: [], coordinators: [] } };
   globalThis.fetch = async url => new Response(JSON.stringify(url === '/api/inspections/schedule' ? data : url === '/api/inspections/alerts' ? { today, alerts: [{ companyId: 'c', companyName: company.name, nextDue: '2025-11-04', muted: false }] } : { companies: [{ ...company, assigned: true }] }));
   const screen = mount(FactoriesScreen, { isOpen: true, role: 'coordinator', timeZone: data.timeZone, onClose() {} }); await screen.render();
-  assert.match(screen.text(), /Last visit Dec 31, 2025 · Test Inspector Next due Jan 20, 2027/);
-  const card = screen.find(e => e.type === 'li')[0].props.children;
-  assert.equal(card.type, 'div'); assert.match(card.props.className, /border-line bg-surface/);
-  assert.equal(card.props.children[0].type, 'button');
-  assert.ok(screen.buttons().some(button => button.label === 'Visit schedule'));
+  assert.match(screen.text(), /Due Jan 20, 2027.*Last visit Dec 31, 2025 · Test Inspector/);
+  const card = screen.find(e => e.type === 'li')[0];
+  assert.equal(card.type, 'li'); assert.match(card.props.className, /border-line bg-surface/);
+  assert.equal(card.props.children[0].type, 'div');
+  await screen.click(e => e.props['aria-label'] === 'More actions');
+  assert.ok(screen.buttons().some(button => button.label === 'Set visit schedule'));
   assert.ok(!Array.isArray(card.props.children[0].props.children) || !card.props.children[0].props.children.some(child => child?.type === 'button'));
-  await screen.click('Visit schedule');
+  await screen.click('Set visit schedule');
   const editorProps = screen.tree().props.children.find(e => e?.type === VisitScheduleEditor).props;
   assert.equal(editorProps.company.id, company.id);
   const editor = mount(VisitScheduleEditor, editorProps); await editor.render();
@@ -77,6 +78,6 @@ try {
   await banner.click(e => e.props['aria-label'] === 'Close'); assert.equal(banner.text(), '');
   // The visit response has no today: its fallback must use the agency zone at New Year.
   const visits = mount(FactoryVisitScreen, { userId: 'm', agencyId: 'a', timeZone: data.timeZone, onClose() {} }); await visits.render();
-  assert.match(visits.text(), /Next due Jan 20, 2027/);
+  assert.match(visits.text(), /Due Jan 20, 2027/);
 } finally { globalThis.Date = OriginalDate; }
 console.log('inspection home/card layout and agency-year dates: OK');

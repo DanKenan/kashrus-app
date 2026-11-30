@@ -71,13 +71,25 @@ async function flip(screen, id, label) {
 const factories = role => mount(FactoriesScreen, { role, isOpen: true, timeZone: 'UTC', onClose() {} }).render();
 const food = role => mount(FoodServiceScreen, { role, userId: 'demo', agencyId: 'demo', timeZone: 'UTC', onClose() {} }).render();
 
+async function openMore(board, id) {
+  const buttons = board.find(e => e.props['aria-label'] === 'More actions');
+  const card = board.find(e => e.type === 'li' && e.key === id)[0];
+  const trigger = card.props.children.flatMap(child => child?.props?.children ?? []).find(e => e?.props?.['aria-label'] === 'More actions');
+  assert.ok(trigger);
+  if (!trigger.props['aria-expanded']) await board.click(e => e.props['aria-label'] === 'More actions', buttons.indexOf(trigger));
+}
 let board = await factories('admin');
-assert.deepEqual(controls(board).map(control => control.props.companyId), ['mill', 'sibling']);
+assert.equal(controls(board).length, 0);
+await openMore(board, 'sibling');
+assert.deepEqual(controls(board).map(control => control.props.companyId), ['sibling']);
+await openMore(board, 'mill');
 await flip(board, 'mill', 'Mark as food service');
 assert.match(board.text(), /The change was not saved\. Try again\./);
 assert.ok(controls(board).some(control => control.props.companyId === 'mill'));
 await flip(board, 'mill', 'Mark as food service');
 assert.deepEqual(requests.at(-1), { add: ['mill'], factoryRemove: ['mill'] });
+assert.equal(board.find(e => e.type === 'li' && e.key === 'mill').length, 0);
+await openMore(board, 'sibling');
 assert.deepEqual(controls(board).map(control => control.props.companyId), ['sibling']);
 
 board = await food('admin');
@@ -93,13 +105,18 @@ await flip(board, 'bistro', 'Mark as a factory');
 assert.ok(factoryMarked.has('bistro'));
 assert.deepEqual(controls(board).map(control => control.props.companyId), ['diner']);
 board = await factories('admin');
+await openMore(board, 'bistro');
 await flip(board, 'bistro', 'Mark as food service');
 assert.equal(factoryMarked.has('bistro'), false);
 assert.equal(marked.has('bistro'), false);
-assert.deepEqual(controls(board).map(control => control.props.companyId), ['mill', 'sibling']);
+assert.equal(board.find(e => e.type === 'li' && e.key === 'bistro').length, 0);
+await openMore(board, 'mill');
+assert.deepEqual(controls(board).map(control => control.props.companyId), ['mill']);
 
 for (const role of ['coordinator', 'mashgiach']) {
-  assert.deepEqual(controls(await factories(role)), []);
+  const restricted = await factories(role);
+  await openMore(restricted, 'mill');
+  assert.deepEqual(controls(restricted), []);
   assert.deepEqual(controls(await food(role)), []);
 }
 console.log('PASS both board flips, one-venue scope, type defaults restored, inline error, checklist choice, and role gates');

@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
+import { FactoryItemsCatalog } from '../../src/components/FactoryItemsCatalog.tsx';
 import { mount } from './lib/mini-render.mjs';
 import { CompanyItemLists, itemListEditor } from '../../src/components/CompanyItemLists.tsx';
 import { CompanyScreen } from '../../src/components/CompanyScreen.tsx';
 import { CompanyItemsSheet, FactoriesScreen } from '../../src/components/FactoriesScreen.tsx';
 import { VisitSheet } from '../../src/components/FactoryVisitScreen.tsx';
 import { SheetRecordList } from '../../src/components/SheetRecordEditor.tsx';
+
+function catalogProps(node) {
+  if (Array.isArray(node)) return node.map(catalogProps).find(Boolean);
+  if (node?.type === FactoryItemsCatalog) return node.props;
+  return node?.props && catalogProps(node.props.children);
+}
+const openCatalog = sheet => mount(FactoryItemsCatalog, catalogProps(sheet.tree())).render();
 
 globalThis.document = { activeElement: null, addEventListener() {}, removeEventListener() {} };
 globalThis.localStorage = globalThis.sessionStorage = { getItem() { return null; } };
@@ -46,16 +54,18 @@ assert.match(sheet.text(), /Ahlstrom — items Factory item lists/);
 assert.deepEqual(tabs(sheet).map(({ label, el }) => [label, el.props['aria-selected'], el.props.tabIndex]), [
   ['Ingredients (29)', true, 0], ['Products (26)', false, -1],
 ]);
-assert.match(sheet.html(), /Certifying kosher agency.*cRc.*No certification on file/);
-assert.doesNotMatch(sheet.text(), /Product 1/);
-sheet.buttons().find(({ label }) => label === 'Mark as Group 1').el.props.onClick();
+assert.match(sheet.html(), /cRc.*No certification on file/);
+assert.doesNotMatch(sheet.html(), /Product 1/);
+const catalog = await openCatalog(sheet);
+await catalog.click(e => e.props['aria-label'] === 'Item actions');
+catalog.buttons().find(({ label }) => label === 'Mark as Group 1').el.props.onClick();
 await sheet.click('Products (26)');
-assert.match(sheet.text(), /Product 1 .* Pareve \| Passover/);
-assert.doesNotMatch(sheet.text(), /Ingredient 1/);
+assert.match((await openCatalog(sheet)).text(), /Product 1 .*Pareve \| Passover/);
+assert.doesNotMatch(sheet.html(), /Ingredient 1/);
 assert.equal(sheet.find(el => el.props.role === 'tabpanel' && !el.props.hidden)[0].props.id, tabs(sheet)[1].el.props['aria-controls']);
 confirmMark();
 await sheet.click('Ingredients (29)');
-assert.match(sheet.text(), /Yes \(set by admin\)/);
+assert.match(sheet.html(), /Yes .*set by admin/);
 assert.equal(listReads, 1);
 tabs(sheet)[0].el.props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
 await sheet.render();
@@ -77,18 +87,28 @@ globalThis.fetch = async (url, options) => {
   });
 };
 const markFailure = await mount(CompanyItemsSheet, props).render();
-await markFailure.click('Mark as Group 1');
+{
+  const items = await openCatalog(markFailure);
+  await items.click(e => e.props['aria-label'] === 'Item actions');
+  await items.click('Mark as Group 1');
+  await markFailure.render();
+}
 assert.match(markFailure.text(), markError);
 await markFailure.click('Products (26)');
 assert.doesNotMatch(markFailure.text(), markError, 'Switching tabs clears the save error');
 assert.equal(errorListReads, 1);
 
 await markFailure.click('Ingredients (29)');
-await markFailure.click('Mark as Group 1');
+{
+  const items = await openCatalog(markFailure);
+  await items.click(e => e.props['aria-label'] === 'Item actions');
+  await items.click('Mark as Group 1');
+  await markFailure.render();
+}
 assert.match(markFailure.text(), markError);
 await markFailure.render({ revision: 1 });
 assert.equal(errorListReads, 2);
-assert.match(markFailure.text(), /Refetched ingredient/);
+assert.match(markFailure.html(), /Refetched ingredient/);
 assert.doesNotMatch(markFailure.text(), markError, 'Refetching after a revision bump clears the save error');
 
 let failed = true;
@@ -97,13 +117,13 @@ globalThis.fetch = async () => failed
   : Response.json({ ingredients: [], products: [{ ...visitItems.products[0], name: 'Alternate agency item' }] });
 const retry = await mount(CompanyItemsSheet, { ...props, isAdmin: false }).render();
 assert.match(retry.text(), /Couldn't load the item lists\. Try again\./);
-assert.doesNotMatch(retry.text(), /No ingredients listed|Alternate agency item/);
+assert.doesNotMatch(retry.html(), /No ingredients listed|Alternate agency item/);
 failed = false;
 await retry.click('Try again');
-assert.match(retry.text(), /No ingredients listed for this company\./);
+assert.match(retry.html(), /No ingredients listed for this company\./);
 await retry.click('Products (1)');
-assert.match(retry.text(), /Alternate agency item/);
-assert.doesNotMatch(retry.text(), /Manage products|Mark as Group 1/);
+assert.match(retry.html(), /Alternate agency item/);
+assert.doesNotMatch(retry.html(), /Manage products|Mark as Group 1/);
 
 assert.equal(itemListEditor('admin', airtable, 'products'), 'company');
 assert.equal(itemListEditor('admin', sheets, 'products'), 'sheet');
@@ -125,7 +145,7 @@ for (const [connection, target] of [[airtable, 'company'], [sheets, 'sheet']]) {
     return Response.json({ ...visitItems, ...connection });
   };
   const factories = await mount(FactoriesScreen, { isOpen: true, timeZone: 'UTC', onClose() {} }).render();
-  await factories.click('Ahlstrom');
+  await factories.click('Ingredients & Products');
   const items = await mount(CompanyItemsSheet, child(factories, CompanyItemsSheet).props).render();
   assert.equal(items.buttons().some(b => b.label === 'Manage ingredients'), target === 'company');
   await items.click('Products (26)');
@@ -138,7 +158,10 @@ for (const [connection, target] of [[airtable, 'company'], [sheets, 'sheet']]) {
     const list = screen.tree().props.children.props.children[1].props.children.find(el => el?.type === CompanyItemLists);
     const lists = await mount(CompanyItemLists, list.props).render();
     assert.match(lists.html(), /aria-label="Products \(26\)"/);
-    assert.match(lists.html(), />Add product<.*>Edit</);
+    assert.match(lists.html(), />Add product</);
+    const products = await openCatalog(lists);
+    await products.click(e => e.props['aria-label'] === 'Item actions');
+    assert.match(products.html(), />Edit</);
     child(lists, VisitSheet).props.onClose();
   } else {
     assert.equal(editor.props.section, 'products');

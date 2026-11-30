@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { FactoryItemsCatalog } from '../../src/components/FactoryItemsCatalog.tsx';
 import { mount } from './lib/mini-render.mjs';
 import { CompanyItemsSheet, FactoriesScreen } from '../../src/components/FactoriesScreen.tsx';
 import { SourceConnectForm } from '../../src/components/SourceConnectSheet.tsx';
 import { previewRows } from '../../src/lib/sourcePreview.ts';
 import { emptyMapping } from '../../src/lib/sources.ts';
 const originalFetch = globalThis.fetch, originalDocument = globalThis.document;
+function catalogProps(node) {
+  if (Array.isArray(node)) return node.map(catalogProps).find(Boolean);
+  if (node?.type === FactoryItemsCatalog) return node.props;
+  return node?.props && catalogProps(node.props.children);
+}
+const openCatalog = sheet => mount(FactoryItemsCatalog, catalogProps(sheet.tree())).render();
+
 globalThis.document = { activeElement: null, addEventListener() {}, removeEventListener() {} };
 try {
   const mapping = emptyMapping(); mapping.ingredients = { table: 'Ingredients', name: 'Name', companyLink: 'Company', certification: 'Cert', status: 'Status' }; mapping.group1Values = ['Inherently kosher'];
@@ -27,27 +35,32 @@ try {
   const sheet = mount(CompanyItemsSheet, { company: { id: 'c', name: 'Factory' }, group1Label: 'Group 1', onClose() {} });
   await sheet.render();
   assert.match(sheet.text(), /Factory — items/);
-  assert.match(sheet.text(), /OU-DE/);
-  assert.ok(sheet.html().includes('text-xs text-ink-soft">DE</span>')); // Render the shared chip component.
-  assert.doesNotMatch(sheet.text(), /Dairy_equipment/);
-  const button = sheet.buttons().find(b => b.label === 'Mark as Group 1').el;
+  const catalog = await openCatalog(sheet);
+  assert.match(catalog.text(), /OU-DE/);
+  assert.ok(sheet.html().includes('bg-info-bg text-info">DE</span>')); // Render the shared chip component.
+  assert.doesNotMatch(catalog.text(), /Dairy_equipment/);
+  await catalog.click(e => e.props['aria-label'] === 'Item actions');
+  const button = catalog.buttons().find(b => b.label === 'Mark as Group 1').el;
   button.props.onClick(); button.props.onClick(); await sheet.render();
   assert.equal(calls.filter(c => c[1] === 'PUT').length, 1);
   assert.deepEqual(calls.at(-1), ['/api/sources/group1', 'PUT', { kind: 'ingredient', itemId: 'i', group1: true }]);
-  assert.doesNotMatch(sheet.text(), /set by admin/); assert.match(sheet.text(), /Saving…/);
+  await catalog.render(catalogProps(sheet.tree()));
+  assert.doesNotMatch(catalog.text(), /set by admin/); assert.match(catalog.text(), /Saving…/);
   release(); await sheet.render();
-  assert.match(sheet.text(), /Group 1\s*: Yes \(set by admin\)/); assert.match(sheet.text(), /Remove Group 1/); assert.match(sheet.text(), /Use source value/);
+  await catalog.render(catalogProps(sheet.tree()));
+  assert.match(catalog.text(), /Group 1\s*: Yes \(set by admin\)/); assert.match(catalog.text(), /Remove Group 1/); assert.match(catalog.text(), /Use source value/);
   globalThis.fetch = async (url, options = {}) => {
     calls.push([url, options.method || 'GET', options.body && JSON.parse(options.body)]);
     if (options.method === 'PUT') return Response.json({ item: { id: 'i', name: 'Salt', agency: '', dpm: null, group1: false, group1Source: 'source' } });
     if (url.endsWith('/connection')) return Response.json({ sourceType: 'airtable', status: 'ok', group1Label: 'Basic ingredients' });
     return Response.json({ status: { status: 'ok' }, companies: [{ id: 'c', name: 'Factory', ingredientCount: 1, productCount: 0 }] });
   };
-  await sheet.click('Use source value');
+  await catalog.click('Use source value');
+  await sheet.render();
   assert.deepEqual(calls.at(-1)[2], { kind: 'ingredient', itemId: 'i', group1: null });
-  assert.doesNotMatch(sheet.text(), /set by admin/);
+  assert.doesNotMatch(sheet.html(), /set by admin/);
   const factories = mount(FactoriesScreen, { isOpen: true, timeZone: 'UTC', onClose() {} });
-  await factories.render(); await factories.click('Factory');
+  await factories.render(); await factories.click('Ingredients & Products');
   const opened = factories.tree().props.children.find(child => child?.type === CompanyItemsSheet);
   assert.equal(opened.props.company.id, 'c'); assert.equal(opened.props.group1Label, 'Basic ingredients');
   // Walk all source files, including future additions, without an external search tool.

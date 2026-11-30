@@ -38,6 +38,8 @@
   --gold-deep: oklch(0.512 0.132 70);  /* #955500 — accent pressed / text on light */
   --gold-ink: oklch(0.398 0.118 68);  /* #6F3700 — accent text */
   --gold-wash: oklch(0.952 0.045 78);  /* #FFECCE — accent tint bg */
+  --info: #1D4ED8;
+  --info-bg: #EBF3FE;
   --ok: #166534;                         /* status: done / ok */
   --ok-bg: #E8F3EC;                      /* status bg: done / ok */
   --warn: #92400E;                       /* status: due soon / attention */
@@ -67,6 +69,8 @@
   --gold-deep: oklch(0.702 0.138 76);  /* #CF9122 */
   --gold-ink: oklch(0.884 0.108 80);  /* #FED184 */
   --gold-wash: oklch(0.300 0.055 70);  /* #3F280A */
+  --info: #93C5FD;
+  --info-bg: #1D2C42;
   --ok: #7BD3A0;
   --ok-bg: #1E3326;
   --warn: #F2BE6B;
@@ -94,6 +98,8 @@
   --color-gold-ink: var(--gold-ink);
   --color-gold-wash: var(--gold-wash);
 
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
   --color-ok: var(--ok);
   --color-ok-bg: var(--ok-bg);
   --color-warn: var(--warn);

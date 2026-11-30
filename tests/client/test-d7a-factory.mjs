@@ -30,6 +30,9 @@ import { AddDiscrepancyModal } from '../../src/components/AddDiscrepancyModal.ts
 import { SubmitAuditReportModal } from '../../src/components/SubmitAuditReportModal.tsx';
 import { AirtableConfigModal } from '../../src/components/AirtableConfigModal.tsx';
 
+// The snapshot records the Airtable sync timestamp in UTC.
+process.env.TZ = 'UTC';
+
 const DUMP = process.argv.includes('--dump');
 const BASE = new URL('./d7a-baseline.json', import.meta.url);
 let passed = 0; let failures = 0;

@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
+import { FactoryItemsCatalog } from '../../src/components/FactoryItemsCatalog.tsx';
 import { mount } from './lib/mini-render.mjs';
 import { CompanyItemLists } from '../../src/components/CompanyItemLists.tsx';
 import { CertificatePanel } from '../../src/components/CertificatePanel.tsx';
 import { CompanyItemEditor } from '../../src/components/CompanyItemEditor.tsx';
+
+function catalogProps(node) {
+  if (Array.isArray(node)) return node.map(catalogProps).find(Boolean);
+  if (node?.type === FactoryItemsCatalog) return node.props;
+  return node?.props && catalogProps(node.props.children);
+}
+const openCatalog = sheet => mount(FactoryItemsCatalog, catalogProps(sheet.tree())).render();
 
 globalThis.document = {activeElement:null,addEventListener(){},removeEventListener(){}};
 globalThis.localStorage = globalThis.sessionStorage = {getItem(){return null;}};
@@ -20,6 +28,11 @@ assert.match(list.html(),/Ingredients \(29\)/);
 assert.match(list.html(),/Products \(26\)/);
 assert.equal(list.html().split('cRc').length,2);
 assert.match(list.html(),/No certification on file/);
+const liveCatalog = await openCatalog(list);
+await liveCatalog.click(e => e.props['aria-label'] === 'Item actions');
+assert.match(liveCatalog.html(), />Edit</);
+await liveCatalog.click('Letter (1)');
+assert.match(liveCatalog.html(), /Replace PDF/);
 await list.render({...props,role:'coordinator'});
 assert.match(list.html(),/Replace PDF/);
 assert.doesNotMatch(list.html(),/>Edit<|Add ingredient|Save company details/);
@@ -104,7 +117,11 @@ for (const decision of ['accept','abandon']) {
 
 globalThis.fetch = async () => Response.json({...snapshot,recovery:true});
 await list.render({...props,revision:2});
-assert.match(list.html(),/>Edit</);
+const catalog = await openCatalog(list);
+await catalog.click(e => e.props['aria-label'] === 'Item actions');
+assert.match(catalog.html(), />Edit</);
+await catalog.click('Letter (1)');
+assert.doesNotMatch(catalog.html(), /Replace PDF/);
 assert.doesNotMatch(list.html(),/Add ingredient|Replace PDF/);
 let saveCount = 0;
 globalThis.fetch = async (url, opts) => {

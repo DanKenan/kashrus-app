@@ -20,11 +20,13 @@ globalThis.fetch = async url => {
   throw Error(`Unexpected request: ${url}`);
 };
 const factories = mount(FactoriesScreen, { isOpen: true, role: 'coordinator', timeZone: 'UTC', onClose() {} }); await factories.render();
-const scheduleButton = () => factories.find(e => e.type === 'button' && e.props.children === 'Visit schedule')[0];
+await factories.click(e => e.props['aria-label'] === 'More actions');
+const scheduleButton = () => factories.find(e => e.type === 'button' && e.props.children === 'Set visit schedule')[0];
 function assertUnavailable() {
   assert.match(factories.text(), /Test Assigned Company/);
   assert.match(factories.text(), /Showing the companies assigned to you\./);
-  assert.equal(factories.find(e => e.type === 'dd' && e.props['aria-label'] === 'Not loaded yet' && e.props.children === '—').length, 3);
+  assert.match(factories.text(), /Schedule unavailable/);
+  assert.equal(factories.find(e => e.props['aria-label'] === 'Not loaded yet' && e.props.children === '—').length, 1);
   assert.equal(scheduleButton().props.disabled, true);
   assert.doesNotMatch(factories.text(), /None yet|No schedule|Alerts off/);
 }
@@ -32,13 +34,15 @@ assertUnavailable(); // The list is usable while the independent schedule reques
 finishSchedule(new Response(JSON.stringify({ error: 'Unavailable' }), { status: 503 })); await factories.render();
 assertUnavailable();
 assert.match(factories.text(), /Couldn't load visit schedules\. Try again/);
+await factories.click(e => e.props.role === 'tab' && e.props.id.endsWith('reports-tab'));
 assert.ok(factories.buttons().some(button => button.label === 'View all reports'));
+await factories.click(e => e.props.role === 'tab' && e.props.id.endsWith('companies-tab'));
 recovered = true;
 await factories.click("Couldn't load visit schedules. Try again");
 assert.equal(calls.filter(url => url === '/api/visits/factories').length, 1);
 assert.equal(calls.filter(url => url === '/api/inspections/schedule').length, 2);
 assert.equal(scheduleButton().props.disabled, false);
-assert.match(factories.text(), /Last visit None yet Next due No schedule Overdue No/);
+assert.match(factories.text(), /No schedule.*Last visit None yet/);
 assert.doesNotMatch(factories.text(), /Couldn't load visit schedules|Not loaded yet/);
 assert.ok(calls.every(url => !url.startsWith('/api/factories') && !url.startsWith('/api/sources/')));
 
