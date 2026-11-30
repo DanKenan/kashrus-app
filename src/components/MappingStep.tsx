@@ -6,8 +6,22 @@ import { customFieldTypes, isMappedCustomField, type SourceSection, type ValueRu
 import { sourceButton, sourceMatchingFields, splitBar, typeAssignments, typeToggle } from './SourceConnectSheet';
 export const setupField = 'min-h-11 w-full min-w-0 rounded-lg border border-line-control bg-surface px-3 text-base text-ink focus-visible:ring-2 focus-visible:ring-gold';
 export const setupPrimary = 'pressable min-h-12 w-full rounded-xl bg-gold-deep px-4 text-base font-semibold text-paper disabled:opacity-50';
+function sanitizeTypeRules(m: SourceMapping): SourceMapping {
+  const hasType = !!m.companies.type?.trim();
+  const nextFactory = hasType ? uniqueTypes(m.companies.factoryValues || []) : [];
+  const nextFood = hasType ? uniqueTypes(m.companies.foodServiceValues || []) : [];
+  return {
+    ...m,
+    companies: {
+      ...m.companies,
+      ...(m.companies.factoryValues !== undefined ? { factoryValues: nextFactory } : {}),
+      ...(m.companies.foodServiceValues !== undefined ? { foodServiceValues: nextFood } : {}),
+    },
+  };
+}
+
 export function MappingStep({ sheetsEditing, initial, guessed, tables, samples, byFile, onBack, onSave, busy }: { sheetsEditing?: boolean; initial: SourceMapping; guessed: string[]; tables: SourceTable[]; samples: Samples; byFile?: TabData['byFile']; onBack(): void; onSave(mapping: SourceMapping): void; busy: boolean }) {
-  const [mapping, setMapping] = useState(initial);
+  const [mapping, setMapping] = useState(() => sanitizeTypeRules(initial));
   const [subStep, setSubStep] = useState<'map' | 'split'>('map');
   const [openSections, setOpenSections] = useState(() => ({
     companies: !initial.companies.table || !initial.companies.name,
@@ -44,12 +58,13 @@ export function MappingStep({ sheetsEditing, initial, guessed, tables, samples, 
       <select id={`${id}-${path}`} className={setupField} value={current} required={required}
         onChange={e => {
           const value = e.target.value;
-          setMapping(m => ({
+          setMapping(m => sanitizeTypeRules({
             ...m,
             [list]: field === 'table' ? {
               table: value, name: '', ...(list !== 'companies' && { companyLink: '' }), ...(m[list].file && { file: m[list].file }),
             } : { ...m[list], [field]: value },
           }));
+          if (list === 'companies' && (field === 'table' || (field === 'type' && !value))) setExtraTypes([]);
           setGuesses(previous => previous.filter(p => field === 'table' ? !p.startsWith(`${list}.`) : p !== path));
         }}>
         <option value="">— Not used —</option>
@@ -141,14 +156,7 @@ export function MappingStep({ sheetsEditing, initial, guessed, tables, samples, 
     e.preventDefault();
     if (busy || !ready) return;
     if (subStep === 'map') { setSubStep('split'); return; }
-    const next = {
-      ...mapping,
-      companies: {
-        ...mapping.companies,
-        ...(mapping.companies.factoryValues ? { factoryValues: uniqueTypes(mapping.companies.factoryValues) } : {}),
-        ...(mapping.companies.foodServiceValues ? { foodServiceValues: uniqueTypes(mapping.companies.foodServiceValues) } : {}),
-      },
-    };
+    const next = sanitizeTypeRules(mapping);
     if (sheetsEditing) {
       for (const section of ['companies', 'ingredients', 'products'] as const) {
         const config = { ...next[section] } as Record<string, unknown>;
@@ -291,7 +299,7 @@ export function MappingStep({ sheetsEditing, initial, guessed, tables, samples, 
           <p className="text-sm text-ink-soft">Without a Type column, all venues start as Factories. Pick a Type column now to split automatically, or continue as-is.</p>
           {select('companies', 'type', 'Type column')}
         </>}
-        {(mapping.companies.type || typeRows.length > 0) && <>
+        {!!mapping.companies.type && <>
           <h3 className="break-words text-base font-semibold text-ink">Assign by "{mapping.companies.type || 'Type'}" column</h3>
           <p className="text-sm text-ink-soft">Each value appears once — pick where it goes:</p>
           {typeRows.length ? typeAssignments(typeRows, (value, target) => setMapping(m => assignTypeRule(m, value, target))) :

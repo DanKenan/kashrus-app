@@ -290,6 +290,40 @@ assert.equal(classifyPlace({ id: 'c3', type: '' }, wsMapping.companies.foodServi
 assert.equal(wsSplit.foodService.length, 1);
 assert.equal(wsSplit.factories.length, 0);
 
+// Round 2 P2 #1: Clearing the Type column clears stale factoryValues allowlist so mapSourceLists keeps all full company records!
+const clearedSave = [];
+const clearedView = await mount(MappingStep, {
+  initial: { ...emptyMapping(), companies: { table: 'Companies', name: 'Name', type: 'Type', factoryValues: ['Mill'], foodServiceValues: ['Cafe'] } },
+  guessed: [], tables, samples: openSamples, busy: false, onBack() {}, onSave(next) { clearedSave.push(next); },
+}).render();
+await clearedView.click('Edit columns', 0);
+await clearedView.type('companies.type', '');
+await clearedView.click('Next: Split Factories & Food Service →');
+assert.match(clearedView.text(), /No Type column selected yet/);
+assert.equal(clearedView.find(e => e.type === 'input' && e.props.id?.endsWith('-new-type-value')).length, 0);
+assert.ok(button(clearedView, 'Save & Sync (3 Factories · 0 Food Svc)'));
+await clearedView.submit();
+assert.equal(clearedSave.length, 1);
+assert.deepEqual(clearedSave[0].companies.factoryValues ?? [], []);
+assert.deepEqual(clearedSave[0].companies.foodServiceValues ?? [], []);
+const mappedAfterClear = mapSourceLists({ companies: openSamples.Companies, ingredients: [], products: [] }, clearedSave[0]);
+assert.equal(mappedAfterClear.companies.length, 3);
+assert.equal(mappedAfterClear.otherCompanies?.length ?? 0, 0);
+
+// Round 2 P2 #2: Legacy whitespace-only Food Service rule produces consistent Step 3 preview AND saved payload!
+const legacyWsSave = [];
+const legacyWsView = await mount(MappingStep, {
+  initial: { ...emptyMapping(), companies: { table: 'Companies', name: 'Name', type: 'Type', foodServiceValues: ['   '] } },
+  guessed: [], tables, samples: { Companies: [{ id: 'c3', fields: { Name: 'Oak Grove Dairy', Type: '' } }] },
+  busy: false, onBack() {}, onSave(next) { legacyWsSave.push(next); },
+}).render();
+await legacyWsView.click('Next: Split Factories & Food Service →');
+assert.ok(button(legacyWsView, 'Save & Sync (1 Factory · 0 Food Svc)'));
+await legacyWsView.submit();
+assert.equal(legacyWsSave.length, 1);
+assert.deepEqual(legacyWsSave[0].companies.foodServiceValues, []);
+assert.equal(classifyPlace({ id: 'c3', type: '' }, legacyWsSave[0].companies.foodServiceValues), 'factory');
+
 // P3 #1: splitBar exposes live region status for screen readers
 assert.match(openView.html(), /role="status"[^>]*aria-live="polite"/);
 
