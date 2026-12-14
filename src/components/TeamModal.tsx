@@ -36,7 +36,7 @@ const TEAM_ROLE_CHOICES: string[] = ['mashgiach', 'worker', 'coordinator', 'mana
 
 /** Item 10i: what Add member returns (now defined with the shared add form). */
 export type { AddMemberInvite } from './AddMemberForm';
-import type { AddMemberInvite } from './AddMemberForm';
+import type { AddMemberInput, AddMemberInvite } from './AddMemberForm';
 
 interface TeamModalProps {
   shifts?: Shift[];
@@ -49,15 +49,7 @@ interface TeamModalProps {
   currentUser: UserType | null;
   currentVenue?: Venue | null;
   venues: Venue[];
-  onAddUser: (user: { 
-    name: string; 
-    email: string; 
-    role: UserRole; 
-    password?: string; 
-    venueId?: string;
-    permissions?: UserPermissions;
-    phoneNumber?: string;
-  }) => Promise<void | AddMemberInvite>;
+  onAddUser: (user: AddMemberInput) => Promise<void | AddMemberInvite>;
   agencyName?: string;
   onUpdateUser?: (userId: string, updates: { 
     role?: UserRole; 
@@ -76,7 +68,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({
   tasks,
   currentUser,
   currentVenue,
-  venues,
+  venues = [],
   onAddUser,
   agencyName,
   onUpdateUser,
@@ -393,8 +385,9 @@ export const TeamModal: React.FC<TeamModalProps> = ({
               Kept mounted (hidden) while the Pool tab shows, so a shown invite link
               or an add still in flight survives a tab switch (review RV1 P2). */}
           <div data-add-member-slot className={showPoolTab && tab === 'pool' ? 'hidden' : undefined} hidden={showPoolTab && tab === 'pool'}>
-            {!isCoordinatorView ? (
-              <AddMemberForm roles={ADMIN_ADD_ROLES} showPermissions venueId={currentVenue?.id}
+            {isAdminView ? (
+              <AddMemberForm roles={ADMIN_ADD_ROLES} showPermissions
+                venues={venues.filter((v) => (v.agencyId || 'agency-hkc') === (currentUser.agencyId || 'agency-hkc'))}
                 existingEmails={users.map((u) => u.email || '')} onAddUser={onAddUser} />
             ) : coordinatorAddVenue ? (
               <AddMemberForm roles={STAFF_ADD_ROLES} showPermissions={false} venueId={coordinatorAddVenue.id}

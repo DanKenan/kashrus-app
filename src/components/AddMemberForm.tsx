@@ -1,7 +1,7 @@
 // The ONE "Add New Team Member" card (Don 2026-10-27 11:01 PM: "Keep the same
 // style as until now. Just add another option of manager."). The admin Team
 // screen, a coordinator's Team screen and a venue owner's Team sheet all use
-// it; only the role list, the rights checkboxes (admin only) and a venue note
+// it; the role list, assignment and rights controls, and venue note
 // differ. Owners and coordinators may add a Mashgiach or a Manager (server:
 // staffAddsMember); the server decides and its answer is shown as written.
 import React, { useEffect, useRef, useState } from 'react';
@@ -9,7 +9,7 @@ import { UserPlus, User, Mail, AlertTriangle, Phone } from 'lucide-react';
 import { DEFAULT_ROLE_PERMISSIONS } from '../lib/permissions';
 import { normalizePhone } from '../lib/kioskCodeShare';
 import { InviteLinkCard } from './InviteLinkCard';
-import type { UserPermissions, UserRole } from '../types';
+import type { UserPermissions, UserRole, Venue } from '../types';
 
 /** Item 10i: what Add member returns when the agency's Phase C is ON (the server made an invite, not a user). */
 export interface AddMemberInvite {
@@ -35,6 +35,8 @@ export interface AddMemberInput {
   email: string;
   role: UserRole;
   venueId?: string;
+  venueIds?: string[];
+  pool?: true;
   permissions?: UserPermissions;
   phoneNumber?: string;
 }
@@ -45,6 +47,7 @@ interface AddMemberFormProps {
   /** Admin only: the rights checkboxes. Owners/coordinators get role-default rights (the server sets them). */
   showPermissions: boolean;
   venueId?: string;
+  venues?: readonly Venue[];
   venueNote?: string;
   existingEmails: readonly string[];
   onAddUser: (input: AddMemberInput) => Promise<void | AddMemberInvite>;
@@ -55,11 +58,19 @@ interface AddMemberFormProps {
   idPrefix?: string;
 }
 
-export function AddMemberForm({ roles, showPermissions, venueId, venueNote, existingEmails, onAddUser, onCancel, onInviteDone, doneLabel = 'Add another person', idPrefix = '' }: AddMemberFormProps) {
+export function AddMemberForm({ roles, showPermissions, venueId, venues = [], venueNote, existingEmails, onAddUser, onCancel, onInviteDone, doneLabel = 'Add another person', idPrefix = '' }: AddMemberFormProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [role, setRole] = useState<AddMemberRole>(roles[0] || 'mashgiach');
+  // null is the Pool. An empty list means the admin still needs to choose.
+  const [assignment, setAssignment] = useState<string[] | null>(role === 'mashgiach' ? null : []);
+  const [assignmentError, setAssignmentError] = useState('');
+  const picked = assignment?.filter((id) => venues.some((v) => v.id === id)) ?? [];
+  const choose = (ids: string[] | null) => {
+    setAssignment(ids);
+    setAssignmentError('');
+  };
   const [canFill, setCanFill] = useState<boolean>(true);
   const [canAssign, setCanAssign] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -73,6 +84,10 @@ export function AddMemberForm({ roles, showPermissions, venueId, venueNote, exis
   const handleRoleChange = (next: string) => {
     const r = pickRole(next);
     setRole(r);
+    if (showPermissions) {
+      if (r === 'manager') choose(picked.slice(0, 1));
+      else choose(r === 'mashgiach' && !picked.length ? null : picked);
+    }
     // QA2 #23: a new role starts from that role's own permissions (a coordinator can add tasks).
     const defaults = DEFAULT_ROLE_PERMISSIONS[r] || { canFillTasks: true, canAssignTasks: false };
     setCanFill(defaults.canFillTasks ?? false);
@@ -97,24 +112,38 @@ export function AddMemberForm({ roles, showPermissions, venueId, venueNote, exis
       setError('A team member with this email already exists.');
       return;
     }
+    const pool = assignment === null && role === 'mashgiach';
+    if (showPermissions && assignment && picked.length !== assignment.length) {
+      setAssignmentError('An establishment is no longer available. Please review your selection.');
+      setAssignment(picked);
+      return;
+    }
+    if (showPermissions && !pool && !picked.length) {
+      setAssignmentError(role === 'mashgiach'
+        ? 'Choose at least one establishment, or choose the Mashgiach Pool.'
+        : role === 'manager' ? 'Choose one establishment.' : 'Choose at least one establishment.');
+      return;
+    }
     try {
       setIsSubmitting(true);
       const added = await onAddUser({
         name: name.trim(),
         email: emailClean,
         role: pickRole(role),
-        venueId,
+        ...(showPermissions ? (pool ? { pool: true as const } : { venueIds: picked }) : { venueId }),
         ...(showPermissions ? { permissions: { canFillTasks: canFill, canAssignTasks: canAssign } } : {}),
         ...(phoneClean ? { phoneNumber: phoneClean } : {}),
       });
       if (!alive.current) return;
       if (added && typeof added.link === 'string') {
-        setInviteResult({ link: added.link, forWhom: `${added.name} (${added.email})` });
+        const destination = pool ? 'Mashgiach Pool' : picked.map((id) => venues.find((v) => v.id === id)?.name).join(', ');
+        setInviteResult({ link: added.link, forWhom: `${added.name} (${added.email})${showPermissions ? ' — ' + destination : ''}` });
       }
       setName('');
       setEmail('');
       setNewPhone('');
       handleRoleChange(roles[0] || 'mashgiach');
+      if (showPermissions) choose(roles[0] === 'mashgiach' ? null : []);
     } catch (err: any) {
       if (alive.current) setError(err?.message || 'Failed to add team member.');
     } finally {
@@ -144,7 +173,7 @@ export function AddMemberForm({ roles, showPermissions, venueId, venueNote, exis
           doneLabel={doneLabel}
         />
       ) : (
-      <form data-add-member-form onSubmit={handleAddSubmit} className="space-y-3 text-xs">
+      <form data-add-member-form onSubmit={handleAddSubmit} className={`space-y-3 text-xs ${showPermissions ? '[&_select]:min-h-11 [&_button]:min-h-11 [&_input:where([type=text],[type=tel],[type=email])]:min-h-11' : ''}`}>
         <p data-invite-mode-note className="text-sm text-ink-soft">
           No password needed. You'll get a link to send them, and they choose their own password.
         </p>
@@ -223,14 +252,44 @@ export function AddMemberForm({ roles, showPermissions, venueId, venueNote, exis
           </div>
         </div>
 
+        {showPermissions && (
+          <fieldset className="min-w-0" disabled={isSubmitting}>
+            <legend className="font-semibold text-ink-soft mb-1">Assign to</legend>
+            <div className="rounded-xl border border-line bg-surface divide-y divide-line">
+              {role === 'mashgiach' && (
+                <label className="flex min-h-11 items-center gap-3 px-3 cursor-pointer text-base text-ink">
+                  <input type="checkbox" name="pool" checked={assignment === null}
+                    onChange={(e) => choose(e.target.checked ? null : [])}
+                    className="size-5 shrink-0 accent-gold" />
+                  Mashgiach Pool
+                </label>
+              )}
+              {venues.map((venue) => (
+                <label key={venue.id} className="flex min-h-11 items-center gap-3 px-3 cursor-pointer text-base text-ink">
+                  <input type={role === 'manager' ? 'radio' : 'checkbox'}
+                    name={`${idPrefix}establishment`} value={venue.id}
+                    checked={picked.includes(venue.id)}
+                    onChange={(e) => {
+                      if (role === 'manager') choose([venue.id]);
+                      else choose(e.target.checked ? [...picked, venue.id] : picked.filter((id) => id !== venue.id));
+                    }}
+                    className="size-5 shrink-0 accent-gold" />
+                  <span className="min-w-0 break-words">{venue.name}</span>
+                </label>
+              ))}
+            </div>
+            {assignmentError && <p role="alert" className="mt-2 text-sm text-bad">{assignmentError}</p>}
+          </fieldset>
+        )}
+
         {/* Permission checkboxes for the new user */}
         <div className={`pt-2 border-t border-line flex flex-col sm:flex-row items-start sm:items-center ${showPermissions ? 'justify-between' : 'justify-end'} gap-3`}>
           {showPermissions && (
-          <div className="flex items-center gap-5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:gap-5">
             <span className="font-semibold text-ink-soft">
               Permissions:
             </span>
-            <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+            <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={canFill}
@@ -241,7 +300,7 @@ export function AddMemberForm({ roles, showPermissions, venueId, venueNote, exis
                 Can Fill Up Tasks & Notes
               </span>
             </label>
-            <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+            <label className="inline-flex min-h-11 items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={canAssign}

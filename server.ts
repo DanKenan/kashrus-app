@@ -16774,10 +16774,11 @@ app.post('/api/users', async (req, res) => {
       req, res,
       (freshDoc) => {
         const agencyVenues = (Array.isArray(freshDoc.venues) ? freshDoc.venues : []).filter((v: any) => v && (v.agencyId || 'agency-hkc') === callerAgencyId);
-        // 12b-s: "pool": true = no main venue (a Pool invite); without it the
-        // first-venue default stays (old clients unchanged).
-        const pool = (req.body || {}).pool === true;
-        const venueIds = role === 'admin' || pool ? [] : [typeof body.venueId === 'string' && body.venueId ? body.venueId : (agencyVenues[0]?.id || '')];
+        const pool = req.body?.pool === true;
+        // Pass explicit lists through for validation, even if empty.
+        const legacyVenueId = typeof body.venueId === 'string' && body.venueId ? body.venueId : (agencyVenues[0]?.id || '');
+        const legacyVenueIds = role === 'admin' || pool ? [] : [legacyVenueId];
+        const venueIds = req.body?.venueIds === undefined ? legacyVenueIds : req.body.venueIds;
         const built = createMemberInviteInTx(freshDoc, caller.id, callerAgencyId,
           { email: body.email, name: body.name, phoneNumber: body.phoneNumber, permissions: body.permissions, role, venueIds, ...(pool ? { pool: true } : {}), ...((req.body || {}).confirmSharedPhone === true ? { confirmSharedPhone: true } : {}) },
           pre, { ownTeamText: 'A team member with this email already exists' });

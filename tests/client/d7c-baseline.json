@@ -71,7 +71,7 @@
      "name": "Chaya Mushka Weiss",
      "email": "chaya@test.local",
      "role": "mashgiach",
-     "venueId": "v1",
+     "pool": true,
      "permissions": {
       "canFillTasks": true,
       "canAssignTasks": false

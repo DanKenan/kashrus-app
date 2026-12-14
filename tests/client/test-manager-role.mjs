@@ -174,7 +174,7 @@ if (AF.AddMemberForm) {
   check('staff form: ids prefixed (no clash with the admin form)', staff.includes('id="owner-new-member-name-input"') && !staff.includes('id="new-member-name-input"'), true);
   const adminForm = renderToStaticMarkup(h(AF.AddMemberForm, { roles: AF.ADMIN_ADD_ROLES, showPermissions: true, venueId: 'v1', existingEmails: [], onAddUser: noop }));
   check('admin form: unchanged roles and labels', optsIn(adminForm, 'data-add-member-role'), ['mashgiach:Mashgiach (Field Inspector)', 'coordinator:Coordinator (Can Add Tasks)', 'manager:Manager (Runs this venue)']);
-  check('admin form: rights checkboxes kept', (adminForm.match(/type="checkbox"/g) || []).length, 2);
+  check('admin form: rights checkboxes kept', (adminForm.split('</fieldset>').pop().match(/type="checkbox"/g) || []).length, 2);
   check('admin form: unchanged ids', adminForm.includes('id="new-member-name-input"') && adminForm.includes('id="add-member-submit-btn"') && adminForm.includes('id="new-member-role-select"'), true);
   check('admin form: no Cancel', adminForm.includes('data-add-member-cancel'), false);
 } else { console.error('FAIL AddMemberForm missing'); failures++; }

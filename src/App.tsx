@@ -100,7 +100,7 @@ import { FactoryAuditHubModal } from './components/FactoryAuditHubModal';
 import { InvitePage } from './components/InvitePage';
 import { ResetPage } from './components/ResetPage';
 import { isResetPath, readResetToken } from './lib/resetLinks';
-import type { AddMemberInvite } from './components/TeamModal';
+import type { AddMemberInput, AddMemberInvite } from './components/AddMemberForm';
 import { PASSWORD_SET_TOAST, fullInviteLink, inviteLinkOrigin, isInvitePath, readInviteToken } from './lib/invites';
 import { Task, TaskStatus, User, UserRole, DailySnapshot, ServerBroadcastMessage, Venue, KosherEvent } from './types';
 import { realtimeSocket } from './lib/socketClient';
@@ -1855,14 +1855,14 @@ export default function App() {
   };
 
   // Add new user to team roster
-  const handleAddUser = async (userData: { name: string; email: string; role: UserRole; password?: string; venueId?: string; permissions?: { canFillTasks?: boolean; canAssignTasks?: boolean } }): Promise<void | AddMemberInvite> => {
+  const handleAddUser = async (userData: AddMemberInput): Promise<void | AddMemberInvite> => {
     const result = await apiWrite('/api/users', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...userData,
         adminEmail: currentUser.email,
-        venueId: userData.venueId || currentVenue?.id,
+        ...(currentUser.role === 'admin' ? {} : { venueId: userData.venueId || currentVenue?.id }),
       }),
     });
     if (!result.ok) {
