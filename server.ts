@@ -56,7 +56,7 @@ import { userCookieConfig, kioskCookieConfig, deviceCookieConfig, cookieValues, 
 import { parseAppSites, classifyHost, siteOrigin, passkeyAddressKind, passkeyWorksHere, SITE_NOT_SET_UP_BODY, WRONG_SITE_BODY, SHARED_ORIGIN, type SiteClass } from './src/server/sites.ts';
 import { generateRecoveryCodes, matchRecoveryCode, burnRecoveryCode, recoveryLocked, recordRecoveryFailure, isRecoveryCodeSet } from './src/server/recovery-codes.ts';
 import { RESET_LINK_TTL_MS, RESET_LINK_INVALID_TEXT, RESET_TOKEN_RE, newResetToken, resetLinkForToken, credentialStampHash, stampsEqual, isLiveResetLink, resetLinkAdminView, pruneResetLinks, makeRoomForResetLink, mayMakeResetLink, resetSuspensionRecord } from './src/server/reset-links.ts';
-import { credentialMayLink, newInviteToken, phaseCEnabled, isLiveInvite, inviteListView, pruneInvites, INVITE_TTL_MS, normalizeInviteEmail, parseMemberInvite, defaultPermissionsFor, inviteDisplayName, inviteHashMatches, hashInviteToken, INVITE_ACCEPT_FAILED_TEXT, INVITE_LINK_INVALID_TEXT, INVITE_NOT_LINKABLE_TEXT, INVITE_MAX_FAILED_ATTEMPTS } from './src/server/invites.ts';
+import { credentialMayLink, newInviteToken, phaseCEnabled, isLiveInvite, inviteListView, pruneInvites, INVITE_TTL_MS, INVITE_MAX_VENUES, normalizeInviteEmail, parseMemberInvite, defaultPermissionsFor, inviteDisplayName, inviteHashMatches, hashInviteToken, INVITE_ACCEPT_FAILED_TEXT, INVITE_LINK_INVALID_TEXT, INVITE_NOT_LINKABLE_TEXT, INVITE_MAX_FAILED_ATTEMPTS } from './src/server/invites.ts';
 import { buildAdminExport } from './src/server/admin-export.js';
 import { isPlatformOperator, PLATFORM_OPERATOR_FORBIDDEN, PLATFORM_OPERATOR_USER_ID } from './src/server/platform-auth.js';
 import { rewriteEmailRefs, isOperatorSurvivor, mergeOriginOperatorOk } from './src/server/account-merge.js';
@@ -10530,6 +10530,12 @@ function createMemberInviteInTx(
   const parsed = parseMemberInvite(body, agencyVenueIds, { allowOwner: opts.allowOwner === true, normalizePhone: normalizePhoneNumber, phoneError: PHONE_NUMBER_ERROR });
   if (parsed.ok === false) return { conflict: parsed.error, conflictStatus: 400, conflictCode: parsed.code };
   const input = parsed.value;
+  const factoryIds = body.factoryIds;
+  if (factoryIds !== undefined && (staffAdd || !['mashgiach', 'coordinator'].includes(input.role) ||
+      !Array.isArray(factoryIds) || factoryIds.length > INVITE_MAX_VENUES ||
+      !factoryIds.every((id: unknown) => typeof id === 'string' && inspectionRoutes.activeFactory(agencyId, id)))) {
+    return { conflict: 'Choose factories from your own agency for a mashgiach or coordinator.', conflictStatus: 400, conflictCode: 'INVITE_FACTORIES_INVALID' };
+  }
   if (staffAdd) {
     // Owner / coordinator path: role mashgiach or manager, exactly the one
     // checked venue, role-default permissions (no rights through the body).
@@ -10577,6 +10583,7 @@ function createMemberInviteInTx(
     id: pre.inviteId, kind: 'member', agencyId, email: input.email, name: input.name,
     ...(input.phoneNumber ? { phoneNumber: input.phoneNumber } : {}),
     role: input.role, venueIds: input.venueIds, permissions: input.permissions,
+    ...(factoryIds?.length ? { factoryIds: [...new Set(factoryIds)] } : {}),
     invitedBy: callerId, createdAt: pre.createdAt, expiresAt: pre.expiresAt,
     inviteTokenHash: pre.token.hash, status: 'pending', failedAttempts: 0,
   };
@@ -10614,10 +10621,21 @@ function auditInviteCreated(callerId: string, agencyId: string, rec: any, replac
   console.log(`[audit] invite created: admin ${callerId} agency ${agencyId} invite ${rec.id}`);
 }
 
+async function factoryDataReady(agencyId: string, res: express.Response): Promise<boolean> {
+  try {
+    await inspectionRoutes.ensureFactoryData(agencyId);
+    return true;
+  } catch {
+    res.status(503).json({ error: 'Factory assignments are temporarily unavailable. Please try again.' });
+    return false;
+  }
+}
+
 app.post('/api/agency/invites', async (req, res) => {
   const gate = inviteGate(req, res);
   if (!gate) return;
   const { caller, agencyId } = gate;
+  if (req.body?.factoryIds !== undefined && !await factoryDataReady(agencyId, res)) return;
   const pre = newInvitePre();
   const committed = await commitOrRespond(
     req, res,
@@ -10762,6 +10780,7 @@ app.post('/api/invites/accept', async (req, res) => {
       if (r !== 'invalid') { verifiedCredId = String(cred.id); verifiedCredHash = String(cred.password); }
     }
   }
+  if (cachedInv.factoryIds?.length && !await factoryDataReady(cachedInv.agencyId, res)) return;
   const newRowId = `usr_${crypto.randomUUID()}`;
   const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#14b8a6', '#f97316'];
   const avatarColor = colors[Math.floor(Math.random() * colors.length)];
@@ -10888,6 +10907,11 @@ app.post('/api/invites/accept', async (req, res) => {
   const row: any = users.find((u) => u.id === r.rowId);
   if (!row) return res.status(500).json({ error: 'Accepted, but the account could not be loaded. Please sign in.' });
   const credRow: any = r.credId ? users.find((u) => u.id === r.credId) : row;
+  if (cachedInv.factoryIds?.length && row.role === cachedInv.role && (row.agencyId || 'agency-hkc') === cachedInv.agencyId) {
+    // Membership is committed. A schedule outage must not strand a consumed invite.
+    try { await inspectionRoutes.assignFactories(cachedInv.agencyId, cachedInv.factoryIds, row); }
+    catch { console.warn(`[inspections] factory assignment failed for invite ${inviteId}`); }
+  }
   // On a SITE host, as for password sign-in there: no chooser; the session is
   // for the membership just accepted (it is in the site's agency, checked
   // above). Another agency's membership could not be opened on this address.
@@ -16769,6 +16793,7 @@ app.post('/api/users', async (req, res) => {
     const body = stripServerOnlyUserFields(req.body || {});
     const rawRole = body.role;
     const role = rawRole === 'admin' || rawRole === 'coordinator' || rawRole === 'owner' || rawRole === 'manager' ? rawRole : 'mashgiach';
+    if (req.body?.factoryIds !== undefined && !await factoryDataReady(callerAgencyId, res)) return;
     const pre = newInvitePre();
     const committed = await commitOrRespond(
       req, res,
@@ -16780,7 +16805,7 @@ app.post('/api/users', async (req, res) => {
         const legacyVenueIds = role === 'admin' || pool ? [] : [legacyVenueId];
         const venueIds = req.body?.venueIds === undefined ? legacyVenueIds : req.body.venueIds;
         const built = createMemberInviteInTx(freshDoc, caller.id, callerAgencyId,
-          { email: body.email, name: body.name, phoneNumber: body.phoneNumber, permissions: body.permissions, role, venueIds, ...(pool ? { pool: true } : {}), ...((req.body || {}).confirmSharedPhone === true ? { confirmSharedPhone: true } : {}) },
+          { email: body.email, name: body.name, phoneNumber: body.phoneNumber, permissions: body.permissions, role, venueIds, factoryIds: req.body?.factoryIds, ...(pool ? { pool: true } : {}), ...((req.body || {}).confirmSharedPhone === true ? { confirmSharedPhone: true } : {}) },
           pre, { ownTeamText: 'A team member with this email already exists' });
         if ('conflict' in built) return built;
         return { doc: built.doc, result: { invite: built.invite, replaced: built.replaced } };

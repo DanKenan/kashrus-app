@@ -6,6 +6,7 @@
 // staffAddsMember); the server decides and its answer is shown as written.
 import React, { useEffect, useRef, useState } from 'react';
 import { UserPlus, User, Mail, AlertTriangle, Phone } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 import { DEFAULT_ROLE_PERMISSIONS } from '../lib/permissions';
 import { normalizePhone } from '../lib/kioskCodeShare';
 import { InviteLinkCard } from './InviteLinkCard';
@@ -36,6 +37,7 @@ export interface AddMemberInput {
   role: UserRole;
   venueId?: string;
   venueIds?: string[];
+  factoryIds?: string[];
   pool?: true;
   confirmSharedPhone?: true;
   permissions?: UserPermissions;
@@ -66,6 +68,21 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
   const [role, setRole] = useState<AddMemberRole>(roles[0] || 'mashgiach');
   // null is the Pool. An empty list means the admin still needs to choose.
   const [assignment, setAssignment] = useState<string[] | null>(role === 'mashgiach' ? null : []);
+  const [factories, setFactories] = useState<{ id: string; name: string }[]>([]);
+  const [factoryIds, setFactoryIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!showPermissions) return;
+    let cancelled = false;
+    // Only admins receive connected factory candidates in this response.
+    apiFetch('/api/food-service').then(async (response) => {
+      if (!response.ok) return;
+      const { candidates } = await response.json();
+      if (!cancelled && Array.isArray(candidates)) {
+        setFactories(candidates.sort((a, b) => a.name.localeCompare(b.name)));
+      }
+    }).catch(() => { /* Keep the form usable if the factory list is unavailable. */ });
+    return () => { cancelled = true; };
+  }, [showPermissions]);
   const [assignmentError, setAssignmentError] = useState('');
   const picked = assignment?.filter((id) => venues.some((v) => v.id === id)) ?? [];
   const choose = (ids: string[] | null) => {
@@ -91,6 +108,7 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
   const handleRoleChange = (next: string) => {
     const r = pickRole(next);
     setRole(r);
+    if (r === 'manager') setFactoryIds([]);
     if (showPermissions) {
       if (r === 'manager') choose(picked.slice(0, 1));
       else choose(r === 'mashgiach' && !picked.length ? null : picked);
@@ -135,6 +153,7 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
       name: name.trim(),
       email: emailClean,
       role: pickRole(role),
+      ...(showPermissions && role !== 'manager' && factoryIds.length ? { factoryIds } : {}),
       ...(showPermissions ? (pool ? { pool: true as const } : { venueIds: picked }) : { venueId }),
       ...(showPermissions ? { permissions: { canFillTasks: canFill, canAssignTasks: canAssign } } : {}),
       ...(phoneClean ? { phoneNumber: phoneClean } : {}),
@@ -155,6 +174,7 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
       setName('');
       setEmail('');
       setNewPhone('');
+      setFactoryIds([]);
       handleRoleChange(roles[0] || 'mashgiach');
       if (showPermissions) choose(roles[0] === 'mashgiach' ? null : []);
     } catch (err: any) {
@@ -318,6 +338,23 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
                 </label>
               ))}
             </div>
+            {role !== 'manager' && factories.length > 0 && (
+              <fieldset className="mt-3 min-w-0">
+                <legend className="font-semibold text-ink-soft mb-1">Factories</legend>
+                <div className="rounded-xl border border-line bg-surface divide-y divide-line">
+                  {factories.map((factory) => (
+                    <label key={factory.id} className="flex min-h-11 items-center gap-3 px-3 cursor-pointer text-base text-ink">
+                      <input type="checkbox" name={`${idPrefix}factory`} value={factory.id}
+                        checked={factoryIds.includes(factory.id)}
+                        onChange={(e) => setFactoryIds(e.target.checked
+                          ? [...factoryIds, factory.id] : factoryIds.filter((id) => id !== factory.id))}
+                        className="size-5 shrink-0 accent-gold" />
+                      <span className="min-w-0 break-words">{factory.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             {assignmentError && <p role="alert" className="mt-2 text-sm text-bad">{assignmentError}</p>}
           </fieldset>
         )}
