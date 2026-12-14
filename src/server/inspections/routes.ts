@@ -10,12 +10,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { createFoodServiceStore } from './food-service-store.ts';
 import { createInboxStore } from './inbox-store.ts';
 import { classifyPlace, typeMatched, validateTemplate, buildFoodServiceReport, identifier, strict as strictFood, text, invalid as invalidFood } from './food-service.ts';
-import { createScheduleStore } from './schedule-store.ts';
+import { createScheduleStore, type CompanySchedule } from './schedule-store.ts';
 import { validateSchedule, isDate, calendarDate, dueState, isMuted, alertDecision, type LastVisit, type Alert } from './schedule.ts';
 import { normalizeSubmit, buildReport, summary, type Fee } from './model.ts';
 import { createReportStore, reportId, type Cursor } from './store.ts';
 import type { Company } from '../sources/types.ts';
 import type { inspectionSourceAccessor } from '../sources/routes.ts';
+const PEOPLE_LIMIT = 20;
 type Person = { id: string; name: string; role: string; agencyId?: string };
 export function registerInspectionRoutes(app: any, deps: {
   agencyIds?(): string[]; db(): any; dataDir: string; staged(): boolean; source: ReturnType<typeof inspectionSourceAccessor>;
@@ -705,7 +706,7 @@ export function registerInspectionRoutes(app: any, deps: {
     strict(body, ['mashgiachIds', 'coordinatorIds']);
     for (const [key, role] of [['mashgiachIds', 'mashgiach'], ['coordinatorIds', 'coordinator']]) {
       const ids = body[key];
-      if (!Array.isArray(ids) || ids.length > 20 || new Set(ids).size !== ids.length || !ids.every(id => typeof id === 'string' && people(a).some(p => p.id === id && p.role === role))) invalid();
+      if (!Array.isArray(ids) || ids.length > PEOPLE_LIMIT || new Set(ids).size !== ids.length || !ids.every(id => typeof id === 'string' && people(a).some(p => p.id === id && p.role === role))) invalid();
     }
     return { mashgiachIds: body.mashgiachIds, coordinatorIds: body.coordinatorIds };
   }));
@@ -812,13 +813,33 @@ export function registerInspectionRoutes(app: any, deps: {
   if (deps.testMode) app.post('/api/__test__/inspections/check', handler('only', async (_req: any, res: any, u: Person) => {
     res.json(await check());
   }));
+  async function ensureFactoryData(a: string) {
+    await Promise.all([schedules.ensure(a), food.ensure(a), removals.ensure(a)]);
+  }
+  async function assignFactories(a: string, ids: string[], member: Person) {
+    if (member.role !== 'mashgiach' && member.role !== 'coordinator') return;
+    const key = member.role === 'mashgiach' ? 'mashgiachIds' : 'coordinatorIds';
+    await ensureFactoryData(a);
+    // Read under the schedule lock so concurrent acceptances cannot overwrite each other.
+    await schedules.update(a, () => {
+      const companies: Record<string, Partial<CompanySchedule>> = Object.create(null);
+      for (const id of ids) {
+        if (!activeFactory(a, id)) continue;
+        const current = schedules.company(a, id)[key];
+        if (current.length < PEOPLE_LIMIT && !current.includes(member.id)) {
+          companies[id] = { [key]: [...current, member.id] };
+        }
+      }
+      return { companies };
+    });
+  }
   async function itemVisible(user: Person, id: string) {
     const a = user.agencyId;
     if (!a) return false;
-    await Promise.all([schedules.ensure(a), food.ensure(a), removals.ensure(a)]);
+    await ensureFactoryData(a);
     return activeFactory(a, id) && visible(a, id, user, true);
   }
-  return { itemVisible, sweepFeeChanges: () => feeEvents.sweep(deps.scheduleAgencyIds?.() ?? deps.agencyIds?.() ?? []), check, withRemoval, removal, setRemoval, bindSheetArchives, pendingRemovals, foodServiceCompanyIds: async (a: string) => { await food.ensure(a); return connectedPlaces(a).filter(p => p.source === 'connected').map(p => p.id); }, flushSeen: inbox.flush, boot: async () => {
+  return { ensureFactoryData, activeFactory, assignFactories, itemVisible, sweepFeeChanges: () => feeEvents.sweep(deps.scheduleAgencyIds?.() ?? deps.agencyIds?.() ?? []), check, withRemoval, removal, setRemoval, bindSheetArchives, pendingRemovals, foodServiceCompanyIds: async (a: string) => { await food.ensure(a); return connectedPlaces(a).filter(p => p.source === 'connected').map(p => p.id); }, flushSeen: inbox.flush, boot: async () => {
     await store.boot(deps.agencyIds?.() || []);
     const agencies = deps.scheduleAgencyIds?.() || deps.agencyIds?.() || [];
     await Promise.all([schedules.boot(agencies), food.boot(agencies), inbox.boot(agencies), fees.boot(agencies), companyInfo.boot(agencies), removals.boot(agencies)]);

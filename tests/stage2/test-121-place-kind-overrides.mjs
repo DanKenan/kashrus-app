@@ -1,3 +1,4 @@
+import { factoryInviteCases } from './factory-invite-cases.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -23,7 +24,8 @@ export default {
     for (const [type, foodMarked, manual, factoryMarked, expected] of cases) {
       assert.equal(classifyPlace({ id: 'venue', type }, [' restaurant '], foodMarked, manual, factoryMarked), expected);
     }
-    const { api } = await shiftFixture(baseUrl, ctx, '121');
+    const fixture = await shiftFixture(baseUrl, ctx, '121');
+    const { api } = fixture;
     const request = async (method, path, body, status = 200, role = 'admin') => {
       const result = await api(role, method, path, body);
       assert.equal(result.status, status, JSON.stringify(result.json));
@@ -142,6 +144,7 @@ export default {
       assert.deepEqual(ids(places.filter(row => row.source === 'connected')), ['recCedar']);
       assert.deepEqual(ids(candidates), ['recBrook', 'recHarbor']);
       assert.deepEqual(pilot.patches, []);
+      await factoryInviteCases(baseUrl, ctx, fixture);
     } finally {
       pilot.close();
     }

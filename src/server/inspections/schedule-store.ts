@@ -87,9 +87,9 @@ export function createScheduleStore(deps: { db(): any; dataDir: string; staged()
     try { await fs.writeFile(temporary, JSON.stringify(next)); await fs.rename(temporary, target); }
     finally { await fs.rm(temporary, { force: true }); }
   }
-  async function update(agency: string, change: Parameters<typeof prepare>[1]) {
+  async function update(agency: string, change: Parameters<typeof prepare>[1] | (() => Parameters<typeof prepare>[1])) {
     return locked(agency, async () => {
-      const p = prepare(agency, change); if (!p) return false;
+      const p = prepare(agency, typeof change === 'function' ? change() : change); if (!p) return false;
       if (deps.db()) { const batch = deps.db().batch(); batch.set(p.ref, p.patch, { merge: true }); await batch.commit(); }
       else await persistLocal(agency, p.next);
       memory.set(agency, p.next); return true;
