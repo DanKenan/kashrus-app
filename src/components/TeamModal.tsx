@@ -490,12 +490,12 @@ export const TeamModal: React.FC<TeamModalProps> = ({
                 return (
                   <div key={user.id} data-member-row>
                   <div
-                    className={`p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-surface e1 lift hover:bg-sunken/50 transition ${
+                    className={`p-4 flex flex-wrap items-center gap-3 bg-surface e1 lift hover:bg-sunken/50 transition ${
                       isBusy ? 'opacity-50 pointer-events-none' : ''
                     }`}
                   >
                     {/* User Info & Role Dropdown */}
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex basis-full items-center gap-3 min-w-0">
                       <div
                         className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold text-paper e1 ring-2 ring-gold/30 shrink-0"
                         style={{ backgroundColor: user.avatarColor || 'var(--gold-deep)' }}
@@ -583,7 +583,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({
                           setVenueNotice(null);
                           setVenueTarget({ ...user, venueIds: [...user.venueIds!] });
                         }}
-                        className="min-h-11 min-w-0 px-3 py-2 rounded-xl bg-surface border border-line-control text-base text-ink hover:bg-sunken pressable cursor-pointer break-words">
+                        className="min-h-11 min-w-0 max-w-full px-3 py-2 rounded-xl bg-surface border border-line-control text-base text-ink hover:bg-sunken pressable cursor-pointer break-words">
                         {/* QA2 #22: a person with no venue left is flagged, not shown "Venues:" blank. */}
                         {venues.some((venue) => user.venueIds!.includes(venue.id))
                           ? <>Venues: {venues.find((venue) => venue.id === user.venueId)?.name || venues.find((venue) => user.venueIds!.includes(venue.id))?.name}</>
@@ -614,7 +614,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({
                     )}
 
                     {/* Permissions Toggles for Fill & Assign */}
-                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <div className="flex max-w-full flex-wrap items-center gap-3">
                       {/* Can Fill Tasks Toggle (admin only) */}
                       {!isCoordinatorView && (
                       <>
