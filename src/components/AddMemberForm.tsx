@@ -37,6 +37,7 @@ export interface AddMemberInput {
   venueId?: string;
   venueIds?: string[];
   pool?: true;
+  confirmSharedPhone?: true;
   permissions?: UserPermissions;
   phoneNumber?: string;
 }
@@ -75,7 +76,13 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
   const [canAssign, setCanAssign] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sharedPhone, setSharedPhone] = useState<{ input: AddMemberInput; message: string } | null>(null);
   const [inviteResult, setInviteResult] = useState<{ link: string; forWhom: string } | null>(null);
+  // The short confirmation replaces a long form inside the scrolling Team sheet.
+  const phonePrompt = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sharedPhone) phonePrompt.current?.focus();
+  }, [sharedPhone]);
   // An answer that lands after the form is gone (sheet closed) is dropped.
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -124,19 +131,25 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
         : role === 'manager' ? 'Choose one establishment.' : 'Choose at least one establishment.');
       return;
     }
+    await sendInvite({
+      name: name.trim(),
+      email: emailClean,
+      role: pickRole(role),
+      ...(showPermissions ? (pool ? { pool: true as const } : { venueIds: picked }) : { venueId }),
+      ...(showPermissions ? { permissions: { canFillTasks: canFill, canAssignTasks: canAssign } } : {}),
+      ...(phoneClean ? { phoneNumber: phoneClean } : {}),
+    });
+  };
+
+  const sendInvite = async (input: AddMemberInput) => {
+    if (isSubmitting) return;
     try {
       setIsSubmitting(true);
-      const added = await onAddUser({
-        name: name.trim(),
-        email: emailClean,
-        role: pickRole(role),
-        ...(showPermissions ? (pool ? { pool: true as const } : { venueIds: picked }) : { venueId }),
-        ...(showPermissions ? { permissions: { canFillTasks: canFill, canAssignTasks: canAssign } } : {}),
-        ...(phoneClean ? { phoneNumber: phoneClean } : {}),
-      });
+      const added = await onAddUser(input);
       if (!alive.current) return;
+      setSharedPhone(null);
       if (added && typeof added.link === 'string') {
-        const destination = pool ? 'Mashgiach Pool' : picked.map((id) => venues.find((v) => v.id === id)?.name).join(', ');
+        const destination = input.pool ? 'Mashgiach Pool' : (input.venueIds ?? []).map((id) => venues.find((v) => v.id === id)?.name).join(', ');
         setInviteResult({ link: added.link, forWhom: `${added.name} (${added.email})${showPermissions ? ' — ' + destination : ''}` });
       }
       setName('');
@@ -145,7 +158,13 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
       handleRoleChange(roles[0] || 'mashgiach');
       if (showPermissions) choose(roles[0] === 'mashgiach' ? null : []);
     } catch (err: any) {
-      if (alive.current) setError(err?.message || 'Failed to add team member.');
+      if (!alive.current) return;
+      if (input.pool && input.phoneNumber && !input.confirmSharedPhone && err?.code === 'POOL_PHONE_SHARED') {
+        setSharedPhone({ input, message: err.message });
+      } else {
+        setSharedPhone(null);
+        setError(err?.message || 'Failed to add team member.');
+      }
     } finally {
       if (alive.current) setIsSubmitting(false);
     }
@@ -172,6 +191,27 @@ export function AddMemberForm({ roles, showPermissions, venueId, venues = [], ve
           onDone={() => { setInviteResult(null); onInviteDone?.(); }}
           doneLabel={doneLabel}
         />
+      ) : sharedPhone ? (
+        <div ref={phonePrompt} tabIndex={-1} role="group" aria-label="Confirm shared phone number" className="space-y-3 focus:outline-none">
+          <div role="alert" className="rounded-xl bg-warn-bg p-3 text-base text-ink break-words">
+            <p className="flex items-start gap-2 text-warn">
+              <AlertTriangle className="size-5 shrink-0 mt-1" aria-hidden="true" />
+              {sharedPhone.message}
+            </p>
+            <p className="mt-2">Does {sharedPhone.input.name} also use {sharedPhone.input.phoneNumber}?</p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button type="button" disabled={isSubmitting}
+              onClick={() => sendInvite({ ...sharedPhone.input, confirmSharedPhone: true })}
+              className="pressable min-h-11 rounded-xl bg-gold-deep text-paper px-4 text-sm font-bold cursor-pointer disabled:opacity-50">
+              {isSubmitting ? 'Creating link…' : 'Yes, create invite link'}
+            </button>
+            <button type="button" disabled={isSubmitting} onClick={() => setSharedPhone(null)}
+              className="pressable min-h-11 rounded-xl border border-line-control bg-surface text-ink px-4 text-sm font-semibold cursor-pointer disabled:opacity-50">
+              Back to form
+            </button>
+          </div>
+        </div>
       ) : (
       <form data-add-member-form onSubmit={handleAddSubmit} className={`space-y-3 text-xs ${showPermissions ? '[&_select]:min-h-11 [&_button]:min-h-11 [&_input:where([type=text],[type=tel],[type=email])]:min-h-11' : ''}`}>
         <p data-invite-mode-note className="text-sm text-ink-soft">

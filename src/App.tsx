@@ -1866,7 +1866,7 @@ export default function App() {
       }),
     });
     if (!result.ok) {
-      throw new Error(result.error || 'Failed to add team member');
+      throw Object.assign(new Error(result.error || 'Failed to add team member'), { code: result.code });
     }
     const data = result.data;
     // Item 10i: Phase C ON — the server made an invite (no user yet).

@@ -223,6 +223,26 @@ const venues = [...teamBase.venues, { id: 'v2', name: 'Park Deli' }, { id: 'fore
 }
 
 {
+  const calls = [];
+  const message = 'This phone number is already used by Alex in your agency.';
+  const { m } = await team({ props: { onAddUser: async (input) => {
+    calls.push(input);
+    if (!input.confirmSharedPhone) throw Object.assign(new Error(message), { code: 'POOL_PHONE_SHARED' });
+    return { link: LINK, name: input.name, email: input.email };
+  } } });
+  await m.type('For sending the kiosk code', '(860) 555-0101');
+  await m.submit();
+  ok('Shared Pool phone waits for confirmation', calls.length === 1 && calls[0].pool && !('confirmSharedPhone' in calls[0]) &&
+    m.text().includes(message) && m.text().includes(calls[0].phoneNumber) && !m.html().includes('data-invite-link-card'));
+  await m.click('Back to form');
+  ok('Going back keeps the phone and sends nothing', calls.length === 1 && m.html().includes('(860) 555-0101'));
+  await m.submit();
+  ok('Submitting again still needs confirmation', calls.length === 2 && !('confirmSharedPhone' in calls[1]));
+  await m.click('Yes, create invite link');
+  ok('Only explicit confirmation retries the same invite with the flag', calls.length === 3 &&
+    JSON.stringify(calls[2]) === JSON.stringify({ ...calls[0], confirmSharedPhone: true }) && m.html().includes('data-invite-link-card'));
+}
+{
   // 409 INVITE_PERSON_NEEDS_CHECK: App throws the server's words; the form shows them as they are.
   const msg = "This person's account needs a check before they can be invited. Please contact Shutfey support.";
   const { m } = await addFormOf({ ...teamBase, onAddUser: async () => { throw new Error(msg); } });
