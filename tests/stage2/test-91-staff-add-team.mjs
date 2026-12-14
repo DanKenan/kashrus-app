@@ -247,6 +247,21 @@ export default {
       assert(r.status === 201, `E1 admin adds: ${r.status} ${r.text}`);
       const r2 = await post('admina', { email: em('e2'), name: 'T91 Admin-added 2', role: 'mashgiach', venueId: vA2 });
       assert(r2.status === 201, `E2 admin adds: ${r2.status}`);
+      assert(J(r2.json.invite.venueIds) === J([vA2]), 'E2 legacy single venue');
+      const pair = [vA2, vA1];
+      const multi = await post('admina', { email: em('multi'), name: 'Two venues', role: 'mashgiach', venueIds: pair });
+      assert(multi.status === 201 && J(multi.json.invite.venueIds) === J(pair), 'E2 both venues returned in order');
+      assert(J((await invitesFor(em('multi')))[0]?.venueIds) === J(pair), 'E2 both venues stored');
+      for (const [key, role, venueIds] of [
+        ['unknown', 'mashgiach', [vA2, 'missing']],
+        ['foreign', 'coordinator', [vB1]],
+        ['manager', 'manager', pair],
+        ['empty', 'mashgiach', []],
+      ]) {
+        const rejected = await post('admina', { email: em(key), name: 'Invalid assignment', role, venueIds });
+        assert(rejected.status === 400 && rejected.json.code === 'INVITE_VENUES_INVALID', `E2 reject ${key}`);
+        assert((await invitesFor(em(key))).length === 0, `E2 ${key} stores nothing`);
+      }
       const up = await putRole('admina', id('masha2'), { role: 'manager' });
       assert(up.status === 200, `E3 admin role change: ${up.status} ${up.text}`);
       const down = await putRole('admina', id('masha2'), { role: 'mashgiach' });

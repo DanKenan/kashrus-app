@@ -137,20 +137,60 @@ async function team(p) {
   await m.type('dcohen@', 'Dana@Example.org');
   return { m, adds };
 }
+async function toggle(m, value, checked = true) {
+  const input = m.find((e) => e.type === 'input' && (e.props.name === 'pool' ? value === 'pool' : e.props.value === value))[0];
+  input.props.onChange({ target: { checked } });
+  await m.render();
+}
+const venues = [...teamBase.venues, { id: 'v2', name: 'Park Deli' }, { id: 'foreign', name: 'Other agency', agencyId: 'other' }];
+{
+  const { m, adds } = await team({ props: { venues } });
+  ok('Agency venues only', m.text().includes('Park Deli') && !m.text().includes('Other agency'));
+  await toggle(m, 'v2');
+  await toggle(m, 'v1');
+  await m.submit();
+  ok('Two picks in order, no Pool or current venue field', adds[0].venueIds.join() === 'v2,v1' && !('pool' in adds[0]) && !('venueId' in adds[0]));
+  ok('New form resets to Pool', m.find((e) => e.type === 'input' && e.props.type === 'checkbox')[0].props.checked);
+}
+{
+  const { m, adds } = await team({ props: { venues } });
+  await toggle(m, 'v2');
+  await toggle(m, 'v1');
+  await m.type('new-member-role-select', 'manager');
+  const radios = m.find((e) => e.props.type === 'radio');
+  ok('Manager keeps the first pick and loses Pool', radios.length === 2 && radios.filter((e) => e.props.checked).map((e) => e.props.value).join() === 'v2' && !m.text().includes('Mashgiach Pool'));
+  await toggle(m, 'v1');
+  await m.submit();
+  ok('Manager replaces the selection', adds[0].venueIds.join() === 'v1');
+}
+{
+  const { m, adds } = await team({ props: { venues } });
+  await toggle(m, 'v1');
+  await toggle(m, 'v1', false);
+  await m.submit();
+  ok('Empty mashgiach choice is blocked', !adds.length && m.text().includes('Choose at least one establishment, or choose the Mashgiach Pool.'));
+  await toggle(m, 'v2');
+  await toggle(m, 'pool');
+  await m.submit();
+  ok('Pool clears earlier venues', adds[0].pool && !('venueIds' in adds[0]));
+}
 {
   // Always on: name + email are enough; no password is ever sent.
   const { m, adds } = await team({ props: {} });
   await m.submit();
-  ok('T always on: one add without a password', adds.length === 1 && !('password' in adds[0]) && adds[0].role === 'mashgiach' && adds[0].venueId === 'v1', JSON.stringify(adds));
+  ok('T always on: one add without a password', adds.length === 1 && !('password' in adds[0]) && adds[0].role === 'mashgiach' && adds[0].pool === true && !('venueId' in adds[0]) && !('venueIds' in adds[0]), JSON.stringify(adds));
 }
 {
   const answer = { link: `https://app.example${LINK}`, name: 'Dana Cohen', email: 'dana@example.org' };
   const { m, adds } = await team({ props: {}, answer });
   const role = m.find((e) => e.type === 'select' && e.props.id === 'new-member-role-select')[0];
   await role.props.onChange({ target: { value: 'coordinator' } }); await m.render();
+  await m.submit();
+  ok('Coordinator requires an establishment', !adds.length && m.text().includes('Choose at least one establishment.') && !m.text().includes('Mashgiach Pool'));
+  await toggle(m, 'v1');
   await m.type('For sending the kiosk code', '(860) 555-0101');
   await m.submit();
-  ok('T ON: one add, no password, coordinator, phone', adds.length === 1 && !('password' in adds[0]) && adds[0].role === 'coordinator' && typeof adds[0].phoneNumber === 'string' && adds[0].name === 'Dana Cohen', JSON.stringify(adds));
+  ok('T ON: one add, no password, coordinator, phone', adds.length === 1 && !('password' in adds[0]) && adds[0].role === 'coordinator' && adds[0].venueIds.join() === 'v1' && typeof adds[0].phoneNumber === 'string' && adds[0].name === 'Dana Cohen', JSON.stringify(adds));
   const h = decode(m.html());
   ok('T ON: link card with the full link, Copy, and the hint', h.includes('data-invite-link-card') && h.includes(`value="https://app.example${LINK}"`) && h.includes('Copy link') && h.includes('Send this link to the person.') && h.includes('Dana Cohen (dana@example.org)'), h.slice(0, 400));
   ok('T ON: the form is replaced by the card', !h.includes('new-member-name-input'));
@@ -182,6 +222,26 @@ async function team(p) {
   ok('T ON: name required, plain words', adds.length === 0 && m.text().includes('Please provide a name and an email.'), m.text().slice(0, 200));
 }
 
+{
+  const calls = [];
+  const message = 'This phone number is already used by Alex in your agency.';
+  const { m } = await team({ props: { onAddUser: async (input) => {
+    calls.push(input);
+    if (!input.confirmSharedPhone) throw Object.assign(new Error(message), { code: 'POOL_PHONE_SHARED' });
+    return { link: LINK, name: input.name, email: input.email };
+  } } });
+  await m.type('For sending the kiosk code', '(860) 555-0101');
+  await m.submit();
+  ok('Shared Pool phone waits for confirmation', calls.length === 1 && calls[0].pool && !('confirmSharedPhone' in calls[0]) &&
+    m.text().includes(message) && m.text().includes(calls[0].phoneNumber) && !m.html().includes('data-invite-link-card'));
+  await m.click('Back to form');
+  ok('Going back keeps the phone and sends nothing', calls.length === 1 && m.html().includes('(860) 555-0101'));
+  await m.submit();
+  ok('Submitting again still needs confirmation', calls.length === 2 && !('confirmSharedPhone' in calls[1]));
+  await m.click('Yes, create invite link');
+  ok('Only explicit confirmation retries the same invite with the flag', calls.length === 3 &&
+    JSON.stringify(calls[2]) === JSON.stringify({ ...calls[0], confirmSharedPhone: true }) && m.html().includes('data-invite-link-card'));
+}
 {
   // 409 INVITE_PERSON_NEEDS_CHECK: App throws the server's words; the form shows them as they are.
   const msg = "This person's account needs a check before they can be invited. Please contact Shutfey support.";
