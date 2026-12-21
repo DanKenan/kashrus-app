@@ -1,3 +1,6 @@
+/// <reference types="vite/client" />
+import type { Venue } from '../types';
+import { studioDocument } from './certificateDraft';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { SITE_TEXT } from '../lib/site';
 import { X } from 'lucide-react';
@@ -10,6 +13,7 @@ import { COMMON_TIME_ZONES, DEFAULT_TIME_ZONE, timeZoneLabel } from '../lib/work
 export interface AgencySettingsSaved { name: string; contactPhone: string; timeZone: string }
 
 interface AgencySettingsSheetProps {
+  certificateContext?: { agencyId: string; shortCode: string; venues: readonly Venue[] };
   isOpen: boolean;
   onClose: () => void;
   onSaved: (agency: AgencySettingsSaved) => void;
@@ -23,7 +27,7 @@ export function AgencySettingsSheet(props: AgencySettingsSheetProps) {
   return props.isOpen ? <AgencySettingsForm {...props} /> : null;
 }
 
-export function AgencySettingsForm({ onClose, onSaved }: AgencySettingsSheetProps) {
+export function AgencySettingsForm({ onClose, onSaved, certificateContext }: AgencySettingsSheetProps) {
   const [baseline, setBaseline] = useState<number | undefined>();
   const [loaded, setLoaded] = useState<AgencySettingsSaved | null>(null);
   // Domains PR B (plan 2c): the agency's id, read-only, so Don can confirm each address's agency.
@@ -33,13 +37,30 @@ export function AgencySettingsForm({ onClose, onSaved }: AgencySettingsSheetProp
   const [zone, setZone] = useState(DEFAULT_TIME_ZONE);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [studio, setStudio] = useState('');
+  const [opening, setOpening] = useState(false);
+  const leaveStudio = () => {
+    if (window.confirm('Leave Certificate Studio? Download any drafts you want to keep before leaving.')) setStudio('');
+  };
+  async function openStudio() {
+    if (!loaded || !agencyId || certificateContext?.agencyId !== agencyId || opening) return;
+    setOpening(true);
+    try {
+      const { default: template } = await import('./certificateStudio.html?raw');
+      setStudio(studioDocument(template, agencyId, loaded, certificateContext.shortCode, certificateContext.venues));
+    } catch {
+      setError('Could not open Certificate Studio. Check your connection and try again.');
+    } finally {
+      setOpening(false);
+    }
+  }
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const nameId = useId();
   const phoneId = useId();
   const zoneId = useId();
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  closeRef.current = studio ? leaveStudio : onClose;
   const buttonClass = 'pressable min-h-11 rounded-lg border border-line-control bg-surface px-3 text-sm font-semibold text-ink hover:bg-sunken focus:outline-none focus:ring-2 focus:ring-gold/40 disabled:opacity-50';
   const fieldClass = 'min-h-11 w-full min-w-0 rounded-lg border border-line-control bg-surface px-3 text-base text-ink placeholder-ink-faint focus:outline-none focus:ring-2 focus:ring-gold/40';
 
@@ -70,7 +91,7 @@ export function AgencySettingsForm({ onClose, onSaved }: AgencySettingsSheetProp
     const previous = document.activeElement as HTMLElement | null;
     const root = dialog.current;
     const focusable = (): HTMLElement[] => Array.from<HTMLElement>(root?.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]'
+      'iframe, button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]'
     ) || []);
     focusable()[0]?.focus();
     const onKey = (event: KeyboardEvent) => {
@@ -92,7 +113,7 @@ export function AgencySettingsForm({ onClose, onSaved }: AgencySettingsSheetProp
       document.removeEventListener('focusin', onFocus);
       previous?.focus();
     };
-  }, []);
+  }, [studio]);
 
   const changes: Record<string, string> = {};
   if (loaded) {
@@ -130,6 +151,16 @@ export function AgencySettingsForm({ onClose, onSaved }: AgencySettingsSheetProp
     finally { setSaving(false); }
   };
 
+  if (studio) return <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
+    className="fixed inset-0 z-50 flex flex-col bg-paper text-ink">
+    <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2">
+      <h2 id={titleId} className="text-base font-bold">Certificate Studio · Local drafts</h2>
+      <button type="button" aria-label="Close" className={buttonClass} onClick={leaveStudio}>Close</button>
+    </div>
+    <iframe title="Certificate draft designer" className="min-h-0 w-full flex-1 border-0"
+      sandbox="allow-scripts allow-downloads allow-modals" srcDoc={studio} />
+  </div>;
+
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-agency-settings
       className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-line-control bg-surface p-6 text-ink e3">
@@ -141,6 +172,14 @@ export function AgencySettingsForm({ onClose, onSaved }: AgencySettingsSheetProp
         <p data-agency-id className="mb-4 text-sm text-ink-soft break-all">
           {SITE_TEXT.agencyId}: <span className="font-mono text-ink select-all">{agencyId}</span>
         </p>
+      )}
+      {loaded && agencyId && certificateContext?.agencyId === agencyId && (
+        <div className="mb-4">
+          <button type="button" className={buttonClass} disabled={saving || opening || hasChanges} onClick={openStudio}>
+            {opening ? 'Opening…' : 'Open Certificate Studio'}
+          </button>
+          <p className="mt-1 text-sm text-ink-soft">{hasChanges ? 'Save agency changes before opening the studio.' : 'Design and download unsigned drafts on this device.'}</p>
+        </div>
       )}
       <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <div>
