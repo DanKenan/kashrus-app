@@ -3410,6 +3410,12 @@ export default function App() {
       />
 
       {!isKiosk && currentUser.role === 'admin' && <AgencySettingsSheet
+        key={`settings:${currentUser.agencyId}:${currentUser.id}`}
+        certificateContext={currentUser.agencyId ? {
+          agencyId: currentUser.agencyId,
+          shortCode: currentUser.agencyShortCode || '',
+          venues: venueListLoading || venuesLoadFailed ? [] : venues,
+        } : undefined}
         isOpen={isAgencySettingsOpen} onClose={() => setIsAgencySettingsOpen(false)}
         onSaved={(a) => setCurrentUser((prev) => prev ? { ...prev, agencyName: a.name || prev.agencyName, agencyTimeZone: isValidTimeZone(a.timeZone) ? a.timeZone : undefined } : prev)}
       />}
