@@ -45,3 +45,26 @@ assert.equal(partial.warnings.length, 1);
 const wrong = await certificateDirectory(async () => Response.json({ agencyId: 'other', companies: [{name:'Other'}], places: [{name:'Other'}] }), 'active');
 assert.equal(wrong.places.length, 0);
 console.log('Certificate directory tests passed');
+
+const imported = [
+  ['The Corner Market', '10 State St, Town'],
+  ["Pat's Cafe", '15 River Rd, Town'],
+  ['CAMPUS', '20 College Ave, Town'],
+  ['Bakery', '1 North St'],
+  ['Bakery', '2 South St'],
+].map(([name,address]) => ({name, address, group: 'Food service'}));
+const local = [
+  ['Corner Market', 'Region'],
+  ['Pat’s Cafe', ''],
+  ['Campus - Dining', 'Operations, 20 College Avenue, Town'],
+  ['Campus - Annex', '21 College Ave, Town'],
+  ['Campus Books', '20 College Ave, Town'],
+  ['Bakery', ''],
+  ['Bakery', '3 East St'],
+  ['New Shop', ''],
+].map(([name,address]) => ({name, address, agencyId: 'active'}));
+const result = JSON.parse(studioDocument('__SHUTFEY_CONTEXT__', 'active', agency, 'EX', local,
+  {places: imported, warnings: []})).venues;
+assert.deepEqual(result.slice(0, imported.length), imported);
+assert.deepEqual(result.slice(imported.length).map(p => p.name),
+  ['Campus - Annex', 'Campus Books', 'Bakery', 'Bakery', 'New Shop']);
