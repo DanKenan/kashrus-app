@@ -68,3 +68,51 @@ const result = JSON.parse(studioDocument('__SHUTFEY_CONTEXT__', 'active', agency
 assert.deepEqual(result.slice(0, imported.length), imported);
 assert.deepEqual(result.slice(imported.length).map(p => p.name),
   ['Campus - Annex', 'Campus Books', 'Bakery', 'Bakery', 'New Shop']);
+
+// "Below signatures" placement (Dec 22, 2026): portrait positions, anchors,
+// and side-rail index math must stay in lockstep.
+const positionsBlock = template.match(/function positions\(\) \{\s*return portrait\(\)\s*\? \[([\s\S]*?)\]\s*: \[([^\]]*)\];/);
+assert.ok(positionsBlock, 'positions() not found');
+const quoted = s => [...s.matchAll(/'([^']+)'/g)].map(m => m[1]);
+const portraitPositions = quoted(positionsBlock[1]);
+assert.deepEqual(portraitPositions, [
+  'Above agency', 'Below agency', 'Below title', 'Below address',
+  'Below statuses', 'Above expiration', 'Above signatures',
+  'Below signatures', 'Footer', 'Left column', 'Right column',
+]);
+assert.deepEqual(quoted(positionsBlock[2]),
+  ['Above title', 'Below address', 'Above products', 'Below products', 'Footer'],
+  'list positions unchanged');
+const anchorsBlock = template.match(/const anchors = post\s*\? \[([^\]]*)\]/);
+assert.ok(anchorsBlock, 'portrait anchors not found');
+const portraitAnchors = quoted(anchorsBlock[1]);
+assert.deepEqual(portraitAnchors,
+  ['.draft', '.iss', '.inside>.eyebrow', '.loc', '.states', '.scope', '.validity', '.signs', '.contact']);
+const rail = template.match(/if \(post && idx >= (\d+)\) \{\s*const side = idx === (\d+) \? 'left' : 'right';/);
+assert.ok(rail, 'side-rail check not found');
+assert.equal(Number(rail[1]), portraitPositions.indexOf('Left column'));
+assert.equal(Number(rail[2]), portraitPositions.indexOf('Left column'));
+// Simulate layout() insertion against the portrait element order.
+const page = ['.draft', '.iss', '.inside>.eyebrow', '.loc', '.states', '.scope',
+  '.validity', '.signs', '.board', '.contact'];
+const place = name => {
+  const idx = portraitPositions.indexOf(name);
+  assert.ok(idx >= 0, name);
+  if (idx >= Number(rail[1])) return idx === Number(rail[2]) ? 'rail.left' : 'rail.right';
+  let pos = idx;
+  while (pos && !page.includes(portraitAnchors[pos])) pos--;
+  const order = [...page];
+  order.splice(order.indexOf(portraitAnchors[pos]) + 1, 0, name);
+  return order;
+};
+const below = place('Below signatures');
+assert.ok(below.indexOf('.signs') < below.indexOf('Below signatures'), 'below the signature lines');
+assert.ok(below.indexOf('Below signatures') < below.indexOf('.contact'), 'before the contact footer');
+const above = place('Above signatures');
+assert.ok(above.indexOf('.validity') < above.indexOf('Above signatures'));
+assert.ok(above.indexOf('Above signatures') < above.indexOf('.signs'), 'above signatures unchanged');
+const footer = place('Footer');
+assert.ok(footer.indexOf('.contact') < footer.indexOf('Footer'), 'footer unchanged');
+assert.equal(place('Left column'), 'rail.left');
+assert.equal(place('Right column'), 'rail.right');
+console.log('Below signatures placement tests passed');

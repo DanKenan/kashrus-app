@@ -1355,6 +1355,7 @@
             'Below statuses',
             'Above expiration',
             'Above signatures',
+            'Below signatures',
             'Footer',
             'Left column',
             'Right column',
@@ -1474,7 +1475,7 @@
         box.querySelectorAll('.states b').forEach((t) => paint(t, statusKey(t.textContent)));
       }
       const anchors = post
-        ? ['.draft', '.iss', '.inside>.eyebrow', '.loc', '.states', '.scope', '.validity', '.contact']
+        ? ['.draft', '.iss', '.inside>.eyebrow', '.loc', '.states', '.scope', '.validity', '.signs', '.contact']
         : ['.head', '.paper>.center', '.notice', 'table', '.foot'];
       if (post && q('.scope>.eyebrow') && typeof cfg.deptTitle === 'string') {
         const heading = q('.scope>.eyebrow');
@@ -1494,8 +1495,8 @@
           el.dir = 'auto';
           paint(el, 'block' + i);
         }
-        if (post && idx >= 8) {
-          const side = idx === 8 ? 'left' : 'right';
+        if (post && idx >= 9) {
+          const side = idx === 9 ? 'left' : 'right';
           let col = q('.rail.' + side);
           if (!col) {
             col = document.createElement('div');
