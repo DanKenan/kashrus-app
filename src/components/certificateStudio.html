@@ -870,7 +870,10 @@
       id="save"
     >
       Save draft</button
-    ><button class="primary" id="printBtn">Print / Save PDF</button>
+    ><button id="printBtn">Print / Save PDF</button>
+    <button id="downloadDisplay">Download draft PDF</button>
+    <button class="primary" id="handCopy">PDF for hand signing</button>
+    <small id="exportHint" role="status"></small>
   </header>
   <main>
     <aside>
@@ -1084,21 +1087,20 @@
         '</div>' +
         '<div class=validity><small>' +
         (expired ? 'EXPIRED' : 'VALID THROUGH') +
-        ' • DRAFT ONLY</small>' +
+        '<span class="draftOnly"> • DRAFT ONLY</span></small>' +
         date(v.to) +
         (heb ? ' &nbsp;·&nbsp; <bdi dir=rtl>' + esc(heb) + '</bdi>' : '') +
         '</div>' +
         '<div class=signs>' +
         [z.sign1, z.sign2]
-          .filter(Boolean)
-          .map((s) => '<span>' + esc(s) + ' • Unsigned</span>')
+          .filter(s => s.trim())
+          .map((s) => '<span>' + esc(s) + '<em class="draftOnly" style="font-style:normal"> • Unsigned</em></span>')
           .join('') +
         '</div>' +
         (z.board ? '<small class=board>' + esc(z.board) + '</small>' : '') +
         '<small class=contact>' +
         esc(p.contact) +
-        ' &nbsp; • &nbsp; ' +
-        esc(v.id) +
+        (v.id.trim() ? ' &nbsp; • &nbsp; ' + esc(v.id) : '') +
         ' &nbsp; • &nbsp; Issue date ' +
         date(v.from) +
         '</small></div></div></div>';
@@ -1112,8 +1114,8 @@
         ? 'Content exceeds one page. Shorten the text before printing.'
         : !validDate || date(v.from) === '—' || v.to < v.from
           ? 'Check the issue and expiration dates.'
-          : ![v.holder, v.site, v.id, p.name].every((s) => s.trim())
-            ? 'Complete agency, venue, address and ID.'
+          : ![v.holder, v.site, p.name].every((s) => s.trim())
+            ? 'Complete the agency name, establishment name and venue address.'
             : !stat.length || (!z.coverage.trim() && !deps.length)
               ? 'Open Scope to add a status and the areas covered.'
               : z.hebDate === 'Yes' && !heb
@@ -1122,6 +1124,11 @@
       $('msg').textContent = err;
       document.body.classList.toggle('blocked', !!err);
       $('printBtn').disabled = !!err;
+      $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
+      $('handCopy').disabled = $('downloadDisplay').disabled = !!err;
+      $('exportHint').textContent = (err ? err + ' ' : '') +
+        'Save draft creates an editable JSON file. Print and draft PDF keep draft markings.' +
+        (portrait() ? ' The hand-signing copy leaves blank signature lines.' : '');
       page = 0;
       fit();
     }
@@ -1986,7 +1993,7 @@
         f.innerHTML = fields(d(), [
           ['holder', portrait() ? 'Establishment name' : 'Certificate holder'],
           ['site', portrait() ? 'Venue address' : 'Manufacturer & production site'],
-          ['id', 'Certificate ID'],
+          ['id', portrait() ? 'Certificate ID (optional)' : 'Certificate ID'],
           ['from', 'Issue date', 'date'],
           ['to', 'Valid through', 'date'],
         ]);
@@ -2193,6 +2200,11 @@
               : '';
       $('msg').textContent = err;
       $('printBtn').disabled = !!err;
+      $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
+      $('handCopy').disabled = $('downloadDisplay').disabled = !!err;
+      $('exportHint').textContent = (err ? err + ' ' : '') +
+        'Save draft creates an editable JSON file. Print and draft PDF keep draft markings.' +
+        (portrait() ? ' The hand-signing copy leaves blank signature lines.' : '');
       document.body.classList.toggle('blocked', !!err);
       page = Math.min(page, num - 1);
       fit();
@@ -2228,23 +2240,104 @@
         alert('An image could not load. Replace or remove it before printing.');
       }
     };
-    $('save').onclick = () => {
-      let link = document.createElement('a');
-      link.href = URL.createObjectURL(
-        new Blob(
-          [
-            JSON.stringify({
-              agencyId: context.agencyId,
-              profile: a(),
-              doc: { ...d(), localProfile: undefined },
-            }),
-          ],
-          { type: 'application/json' },
-        ),
-      );
-      link.download = 'Shutfey-' + d().id.replace(/[^a-z0-9-]/gi, '_') + '.json';
+    function filename() {
+      return 'Shutfey-' + (d().id.trim() || d().holder.trim() || 'draft').replace(/[^\p{L}\p{N}-]+/gu, '_').slice(0, 80);
+    }
+    function download(blob, name) {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      document.body.append(link);
       link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    }
+    // One US Letter page. The only binary stream is a browser-encoded JPEG.
+    // Keep offsets in bytes and never interpolate user text into PDF syntax.
+    function displayPdf(jpeg, width, height) {
+      const chunks = [], offsets = [];
+      let size = 0;
+      function add(bytes) {
+        chunks.push(bytes);
+        size += typeof bytes === 'string' ? bytes.length : bytes.byteLength;
+      }
+      function object(body) {
+        offsets.push(size);
+        add(offsets.length + ' 0 obj\n' + body + '\nendobj\n');
+      }
+      add('%PDF-1.4\n');
+      object('<< /Type /Catalog /Pages 2 0 R >>');
+      object('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+      object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Image 5 0 R >> >> /Contents 4 0 R >>');
+      const ops = 'q 612 0 0 792 0 0 cm /Image Do Q\n';
+      object('<< /Length ' + ops.length + ' >>\nstream\n' + ops + 'endstream');
+      offsets.push(size);
+      add('5 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + width + ' /Height ' + height +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.byteLength + ' >>\nstream\n');
+      add(jpeg);
+      add('\nendstream\nendobj\n');
+      const xref = size;
+      add('xref\n0 6\n0000000000 65535 f \n');
+      for (const offset of offsets) add(String(offset).padStart(10, '0') + ' 00000 n \n');
+      add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+      return new Blob(chunks, { type: 'application/pdf' });
+    }
+    async function renderDisplay(copy) {
+      // Freeze the actual layout, including inline artwork, at three times preview resolution.
+      copy.style.transform = 'none';
+      copy.querySelectorAll('.target').forEach(el => el.classList.remove('target'));
+      const style = document.createElement('style');
+      style.textContent = document.querySelector('style').textContent;
+      copy.prepend(style);
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2448" height="3168" viewBox="0 0 816 1056">' +
+        '<foreignObject width="816" height="1056">' + new XMLSerializer().serializeToString(copy) + '</foreignObject></svg>';
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 2448;
+      canvas.height = 3168;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      if (!ctx.getImageData(30, 30, 1, 1).data[3]) throw Error('Empty render');
+      const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.98));
+      if (jpeg?.type !== 'image/jpeg') throw Error('JPEG unavailable');
+      return displayPdf(await jpeg.arrayBuffer(), canvas.width, canvas.height);
+    }
+    $('downloadDisplay').onclick = () => downloadPoster(false);
+    $('handCopy').onclick = () => downloadPoster(true);
+    async function downloadPoster(handCopy) {
+      if (!portrait() || $('printBtn').disabled || $('downloadDisplay').disabled) return;
+      const original = $('pages').querySelector('.poster');
+      const name = filename();
+      if (handCopy) {
+        if (!original.querySelector('.signs > span') || original.querySelector('.validity small').textContent.includes('EXPIRED'))
+          return alert('Check the expiration date and make sure a signature line is visible under Scope and Design.');
+        if (!confirm('Create a copy for hand signing without draft markings? Verify the details first. This does not sign, issue or send a certificate.')) return;
+      }
+      $('handCopy').disabled = $('downloadDisplay').disabled = true;
+      try {
+        await Promise.all(Array.from(original.querySelectorAll('img'), img => img.decode()));
+        if (!original.isConnected || $('printBtn').disabled) return;
+        const copy = original.cloneNode(true);
+        if (handCopy) {
+          copy.querySelectorAll('.draft,.draftOnly').forEach(el => el.remove());
+          // Reserve the space released by the draft heading for physical signatures.
+          copy.querySelector('.signs').style.paddingTop = original.querySelector('.draft').offsetHeight + 'px';
+        }
+        const pdf = await renderDisplay(copy);
+        if (original.isConnected) download(pdf, name + (handCopy ? '-for-signature.pdf' : '-draft.pdf'));
+      } catch {
+        alert('PDF download unavailable. For a draft, choose Print / Save PDF, then select Save as PDF.');
+      } finally {
+        $('handCopy').disabled = $('downloadDisplay').disabled = $('printBtn').disabled;
+      }
+    }
+    $('save').onclick = () => {
+      const json = JSON.stringify({
+        agencyId: context.agencyId, profile: a(), doc: { ...d(), localProfile: undefined },
+      });
+      download(new Blob([json], { type: 'application/json' }), filename() + '.json');
     };
     $('openFile').onclick = () => $('file').click();
     $('file').onchange = async (e) => {
