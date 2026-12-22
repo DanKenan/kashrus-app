@@ -1784,9 +1784,17 @@
       label.textContent = 'Start a new draft from an establishment';
       const input = document.createElement('select');
       input.add(new Option('Choose an establishment', ''));
-      context.venues.forEach((v, i) =>
-        input.add(new Option([v.name, v.address].filter(Boolean).join(' • '), String(i))),
-      );
+      const groups = new Map();
+      context.venues.forEach((v, i) => {
+        if (!groups.has(v.group)) {
+          const section = document.createElement('optgroup');
+          section.label = v.group;
+          groups.set(v.group, section);
+          input.append(section);
+        }
+        const text = [v.name, v.address].filter(Boolean).join(' • ');
+        groups.get(v.group).append(new Option(text, String(i)));
+      });
       input.onchange = () => {
         const v = context.venues[input.value];
         if (!v) return;
@@ -1796,6 +1804,12 @@
         draw(0);
       };
       label.append(input);
+      if (context.warnings.length) {
+        const warning = document.createElement('p');
+        warning.setAttribute('role', 'status');
+        warning.textContent = context.warnings.join(' ');
+        $('form').prepend(warning);
+      }
       if (context.venues.length) $('form').prepend(label);
     }
     function fields(o, arr) {

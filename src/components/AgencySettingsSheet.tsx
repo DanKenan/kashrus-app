@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 import type { Venue } from '../types';
-import { studioDocument } from './certificateDraft';
+import { certificateDirectory, studioDocument } from './certificateDraft';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { SITE_TEXT } from '../lib/site';
 import { X } from 'lucide-react';
-import { apiFetch, apiWrite, versionFromResponse } from '../lib/api';
+import { apiFetch, apiWrite, sessionCredentialKey, versionFromResponse } from '../lib/api';
 import { COMMON_TIME_ZONES, DEFAULT_TIME_ZONE, timeZoneLabel } from '../lib/workday';
 
 // QA2 #27 (Don 2026-10-22): the admin's own agency settings — name, phone, time zone.
@@ -46,8 +46,16 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
     if (!loaded || !agencyId || certificateContext?.agencyId !== agencyId || opening) return;
     setOpening(true);
     try {
-      const { default: template } = await import('./certificateStudio.html?raw');
-      setStudio(studioDocument(template, agencyId, loaded, certificateContext.shortCode, certificateContext.venues));
+      const session = sessionCredentialKey();
+      const [{ default: template }, directory] = await Promise.all([
+        import('./certificateStudio.html?raw'),
+        certificateDirectory(apiFetch, agencyId),
+      ]);
+      if (session !== sessionCredentialKey()) {
+        setError('Your sign-in changed. Reopen agency settings to continue.');
+        return;
+      }
+      setStudio(studioDocument(template, agencyId, loaded, certificateContext.shortCode, certificateContext.venues, directory));
     } catch {
       setError('Could not open Certificate Studio. Check your connection and try again.');
     } finally {
