@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:"
   /><title>Shutfey • Certificate studio</title>
   <style>
     :root {
@@ -782,6 +782,11 @@
         outline: 2px dashed var(--gold-deep);
       }
     }
+    /* picker-font */
+    .places, .choose-place {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
     .choose-place, .place-heading, .place-row, .place-search, .place-filters {
       display: flex;
       align-items: center;
@@ -815,9 +820,9 @@
     html:has(.places[open]) { overflow: hidden; }
     .place-tools { padding: 16px 20px 0; background: var(--paper); }
     .place-heading { justify-content: space-between; margin-bottom: 14px; }
-    .place-heading h2 { margin: 4px 0 0; font: bold 26px/1.15 Georgia, serif; }
+    .place-heading h2 { margin: 4px 0 0; font: 720 26px/1.2 'DM Sans', system-ui, sans-serif; letter-spacing: -.04em; }
     .place-heading small {
-      color: var(--gold-deep); font: bold 12px Arial; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--gold-deep); font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase;
     }
     .place-heading button {
       width: 44px; flex: none; height: 44px; background: var(--surface);
@@ -837,12 +842,12 @@
     .place-count { color: var(--ink-soft); font-size: 13px; padding: 14px 20px 0; border-top: 1px solid var(--line); }
     .place-row {
       width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--line);
-      padding: 16px 0; text-align: start; background: var(--surface); font-size: 16px; line-height: 1.3;
+      padding: 16px 0; text-align: start; background: var(--surface); font-size: 16px; font-weight: 680; letter-spacing: -.02em; line-height: 1.3;
     }
     @media (hover: hover) { .place-row:hover, .place-heading button:hover { background: var(--paper); } }
     .place-row:active { background: var(--gold-wash); }
     .place-row span { overflow-wrap: anywhere; }
-    .place-row small { display: block; text-wrap: pretty; margin-top: 4px; font: 400 14px/1.4 Arial; color: var(--ink-soft); }
+    .place-row small { display: block; text-wrap: pretty; margin-top: 4px; font-size: 14px; font-weight: 430; line-height: 1.4; letter-spacing: 0; color: var(--ink-soft); }
     .place-row svg:first-child {
       width: 40px; height: 40px; padding: 9px; border-radius: 12px; background: var(--gold-wash);
     }
@@ -853,7 +858,7 @@
       .place-tools { padding: 14px 16px 0; }
       .place-count { padding: 12px 16px 0; }
       .place-results { padding: 0 16px; }
-      .place-heading h2 { font-size: 24px; }
+      .place-heading h2 { font-size: clamp(20px, 6vw, 24px); }
     }
     @media print { .places[open] { display: none; } }
   </style
