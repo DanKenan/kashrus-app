@@ -44,6 +44,42 @@ export async function certificateDirectory(read: Read, agencyId: string): Promis
   return { places: results.flatMap(r => r.places), warnings: results.flatMap(r => r.warnings) };
 }
 
+// Compare display labels only. The directory owns the certificate spelling.
+function words(value: string) {
+  return value.normalize('NFKC').toLowerCase().replace(/['’]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function company(value: string) {
+  return words(value).replace(/^the /, '');
+}
+
+function street(value: string) {
+  // A venue can have a department or building label ahead of its street.
+  return words(value).replace(/^.*?\b(?=\d)/, '')
+    .replace(/\bavenue\b/g, 'ave').replace(/\bstreet\b/g, 'st').replace(/\broad\b/g, 'rd');
+}
+
+function represented(venue: Venue, directory: Place[]) {
+  const name = company(venue.name);
+  if (!name) return false;
+  const address = street(venue.address || '');
+  const numbered = /^\d/.test(address);
+  const matches = directory.filter(p => {
+    const other = company(p.name);
+    if (!other) return false;
+    const location = street(p.address);
+    if (numbered && /^\d/.test(location)) {
+      if (address !== location) return false;
+      // Only match a department suffix at the same complete street address.
+      return name === other || (other.length >= 4 && name.startsWith(other + ' ') &&
+        /\s[-–—:]\s/.test(venue.name) && company(venue.name.split(/\s[-–—:]\s/)[0]) === other);
+    }
+    return name === other && (!address || /^\d/.test(location));
+  });
+  return matches.length === 1;
+}
+
 export function studioDocument(
   template: string,
   agencyId: string,
@@ -62,8 +98,11 @@ export function studioDocument(
     choices.push({ name, address, group });
   }
   for (const p of directory.places) add(p.name, p.address, p.group);
+  const imported = choices.slice();
   for (const v of venues) {
-    if (v.agencyId === agencyId && v.name) add(v.name, v.address || '', 'Shutfey venues');
+    if (v.agencyId === agencyId && v.name && !represented(v, imported)) {
+      add(v.name, v.address || '', 'Shutfey venues');
+    }
   }
   const payload = {
     agencyId, name: agency.name, code: shortCode, phone: agency.contactPhone,
