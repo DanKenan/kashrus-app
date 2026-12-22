@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:"
   /><title>Shutfey • Certificate studio</title>
   <style>
     :root {
@@ -781,7 +781,87 @@
       .artwork img:hover {
         outline: 2px dashed var(--gold-deep);
       }
-    }</style
+    }
+    /* picker-font */
+    .places, .choose-place {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .choose-place, .place-heading, .place-row, .place-search, .place-filters {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .choose-place {
+      margin: 6px 0 14px;
+      width: 100%;
+      text-align: start;
+      background: var(--paper);
+      color: var(--gold-ink);
+      padding: 14px 12px;
+      border-radius: 12px;
+    }
+    .choose-place svg:last-child, .place-row svg:last-child { margin-inline-start: auto; }
+    .places svg, .choose-place svg { flex: none; color: var(--gold-deep); }
+    .places {
+      width: min(520px, 100%);
+      height: min(680px, 92dvh);
+      max-height: 100%;
+      max-width: 100%;
+      padding: 0;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .places[open] { display: flex; flex-direction: column; }
+    .places::backdrop { background: color-mix(in srgb, var(--ink) 44%, transparent); }
+    html:has(.places[open]) { overflow: hidden; }
+    .place-tools { padding: 16px 20px 0; background: var(--paper); }
+    .place-heading { justify-content: space-between; margin-bottom: 14px; }
+    .place-heading h2 { margin: 4px 0 0; font: 720 26px/1.2 'DM Sans', system-ui, sans-serif; letter-spacing: -.04em; }
+    .place-heading small {
+      color: var(--gold-deep); font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase;
+    }
+    .place-heading button {
+      width: 44px; flex: none; height: 44px; background: var(--surface);
+      border: 1px solid var(--line); border-radius: 50%; display: grid; place-items: center;
+    }
+    .place-search { position: relative; }
+    .place-search svg { position: absolute; left: 14px; pointer-events: none; }
+    .place-search input { padding: 12px 12px 12px 44px; font-size: 16px; border-radius: 12px; }
+    .places :focus-visible, .choose-place:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: -2px; }
+    .place-filters { gap: 12px; flex-wrap: wrap; row-gap: 0; margin-top: 8px; overflow-x: auto; }
+    .place-filters button {
+      border: 0; border-bottom: 3px solid transparent; padding: 0 2px;
+      border-radius: 0; background: transparent; white-space: nowrap; color: var(--ink-soft);
+    }
+    .place-filters button[aria-pressed=true] { border-color: var(--gold-deep); color: var(--gold-ink); }
+    .place-results { overflow-y: auto; overscroll-behavior: contain; flex: 1; padding: 0 20px; }
+    .place-count { color: var(--ink-soft); font-size: 13px; padding: 14px 20px 0; border-top: 1px solid var(--line); }
+    .place-row {
+      width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--line);
+      padding: 16px 0; text-align: start; background: var(--surface); font-size: 16px; font-weight: 680; letter-spacing: -.02em; line-height: 1.3;
+    }
+    @media (hover: hover) { .place-row:hover, .place-heading button:hover { background: var(--paper); } }
+    .place-row:active { background: var(--gold-wash); }
+    .place-row span { overflow-wrap: anywhere; }
+    .place-row small { display: block; text-wrap: pretty; margin-top: 4px; font-size: 14px; font-weight: 430; line-height: 1.4; letter-spacing: 0; color: var(--ink-soft); }
+    .place-row svg:first-child {
+      width: 40px; height: 40px; padding: 9px; border-radius: 12px; background: var(--gold-wash);
+    }
+    .place-row.food svg:first-child { background: var(--sunken); color: var(--ink-soft); }
+    .place-row svg:last-child { color: var(--ink-soft); }
+    @media screen and (max-width: 540px) {
+      .places { margin: auto 0 0; height: 100dvh; border-radius: 16px 16px 0 0; }
+      .place-tools { padding: 14px 16px 0; }
+      .place-count { padding: 12px 16px 0; }
+      .place-results { padding: 0 16px; }
+      .place-heading h2 { font-size: clamp(20px, 6vw, 24px); }
+    }
+    @media print { .places[open] { display: none; } }
+  </style
   ><style id="paperSize"></style>
   <header>
     <strong>Shutfey</strong><span class="chip">Draft studio</span>
@@ -1780,37 +1860,87 @@
       };
     }
     function venuePicker() {
-      const label = document.createElement('label');
-      label.textContent = 'Start a new draft from an establishment';
-      const input = document.createElement('select');
-      input.add(new Option('Choose an establishment', ''));
-      const groups = new Map();
-      context.venues.forEach((v, i) => {
-        if (!groups.has(v.group)) {
-          const section = document.createElement('optgroup');
-          section.label = v.group;
-          groups.set(v.group, section);
-          input.append(section);
-        }
-        const text = [v.name, v.address].filter(Boolean).join(' • ');
-        groups.get(v.group).append(new Option(text, String(i)));
-      });
-      input.onchange = () => {
-        const v = context.venues[input.value];
-        if (!v) return;
-        const next = portrait() ? display(v.name, v.address) : cert(v.name, v.address);
-        next.localProfile = { ...a() };
-        di = workspace.docs.push(next) - 1;
-        draw(0);
-      };
-      label.append(input);
       if (context.warnings.length) {
         const warning = document.createElement('p');
         warning.setAttribute('role', 'status');
         warning.textContent = context.warnings.join(' ');
         $('form').prepend(warning);
       }
-      if (context.venues.length) $('form').prepend(label);
+      if (!context.venues.length) return;
+      const icons = {
+        search: 'M17 17l5 5 M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+        close: 'M6 6l12 12M18 6 6 18',
+        next: 'M9 5l7 7-7 7',
+        factory: 'M3 21V10l6 4v-4l6 4 1-11h4l1 18H3ZM7 17h1m3 0h1m3 0h1',
+        food: 'M4 3v6q0 3 3 3t3-3V3M7 3v18M19 21V3q-5 3-5 11h5',
+        shop: 'M4 11v10h16V11M3 8l2-5h14l2 5q0 6-6 2-3 4-6 0-6 4-6-2ZM9 21v-6h6v6',
+      };
+      const icon = key => '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[key] + '"/></svg>';
+      const trigger = document.createElement('button');
+      trigger.className = 'choose-place';
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.innerHTML = icon('shop') + 'Choose an establishment' + icon('next');
+      const label = document.createElement('label');
+      label.textContent = 'Start a new draft from an establishment';
+      label.append(trigger);
+      $('form').prepend(label);
+      trigger.onclick = () => {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'places';
+        dialog.setAttribute('aria-labelledby', 'place-title');
+        dialog.innerHTML = '<div class="place-tools"><div class="place-heading"><div>' +
+          '<small>New draft</small><h2 id="place-title">Choose an establishment</h2></div>' +
+          '<button aria-label="Close" autofocus>' + icon('close') + '</button></div>' +
+          '<div class="place-search">' + icon('search') +
+          '<input type="search" aria-label="Search by name or address" placeholder="Search by name or address"></div>' +
+          '<div class="place-filters" role="group" aria-label="Establishment type"></div></div>' +
+          '<div class="place-count" role="status"></div><div class="place-results"></div>';
+        const search = dialog.querySelector('input');
+        const list = dialog.querySelector('.place-results');
+        const filters = dialog.querySelector('.place-filters');
+        const places = [...context.venues].sort((a,b) => a.name.localeCompare(b.name) || a.address.localeCompare(b.address));
+        const normalize = s => s.normalize('NFKC').toLowerCase().replace(/['’]/g, '').trim();
+        let group = 'All';
+        function refresh() {
+          const query = normalize(search.value);
+          const visible = places.filter(p => (group === 'All' || p.group === group) &&
+            normalize(p.name + ' ' + p.address).includes(query));
+          for (const button of filters.children) button.setAttribute('aria-pressed', String(group === button.textContent));
+          dialog.querySelector('.place-count').textContent = visible.length === 1 ? '1 establishment' : visible.length + ' establishments';
+          list.replaceChildren();
+          list.scrollTop = 0;
+          if (!visible.length) list.textContent = 'Try a different name, address or filter.';
+          for (const v of visible) {
+            const row = document.createElement('button');
+            const type = v.group === 'Factories' ? 'factory' : v.group === 'Food service' ? 'food' : 'shop';
+            row.className = 'place-row ' + type;
+            row.innerHTML = icon(type) + '<span dir="auto">' + esc(v.name) +
+              (v.address ? '<small dir="auto">' + esc(v.address) + '</small>' : '') + '</span>' + icon('next');
+            row.onclick = () => {
+              dialog.close();
+              const next = portrait() ? display(v.name, v.address) : cert(v.name, v.address);
+              next.localProfile = { ...a() };
+              di = workspace.docs.push(next) - 1;
+              draw(0);
+              $('form').querySelector('[data-key="holder"]')?.focus({ preventScroll: true });
+            };
+            list.append(row);
+          }
+        }
+        for (const type of new Set(['All', ...context.venues.map(v => v.group)])) {
+          const button = document.createElement('button');
+          button.textContent = type;
+          button.onclick = () => { group = type; refresh(); };
+          filters.append(button);
+        }
+        search.oninput = refresh;
+        dialog.querySelector('button').onclick = () => dialog.close();
+        dialog.onclose = () => dialog.remove();
+        document.body.append(dialog);
+        refresh();
+        dialog.showModal();
+        if (matchMedia('(pointer: fine)').matches) search.focus();
+      };
     }
     function fields(o, arr) {
       return arr
