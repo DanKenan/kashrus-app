@@ -47,15 +47,21 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
     setOpening(true);
     try {
       const session = sessionCredentialKey();
-      const [{ default: template }, directory] = await Promise.all([
+      const [{ default: template }, directory, pickerFont] = await Promise.all([
         import('./certificateStudio.html?raw'),
         certificateDirectory(apiFetch, agencyId),
+        // The sandboxed studio cannot inherit the app's fonts. Keep the subset local.
+        import('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?inline')
+          .then(font => font.default).catch(() => ''),
       ]);
       if (session !== sessionCredentialKey()) {
         setError('Your sign-in changed. Reopen agency settings to continue.');
         return;
       }
-      setStudio(studioDocument(template, agencyId, loaded, certificateContext.shortCode, certificateContext.venues, directory));
+      const styled = template.replace('/* picker-font */', () => pickerFont.startsWith('data:')
+        ? `@font-face{font-family:'DM Sans';font-weight:100 1000;font-display:swap;src:url("${pickerFont}") format('woff2')}`
+        : '');
+      setStudio(studioDocument(styled, agencyId, loaded, certificateContext.shortCode, certificateContext.venues, directory));
     } catch {
       setError('Could not open Certificate Studio. Check your connection and try again.');
     } finally {
