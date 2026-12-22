@@ -1,0 +1,2148 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+  /><title>Shutfey • Certificate studio</title>
+  <style>
+    :root {
+      --paper: #f8f4ed;
+      --surface: #fffefc;
+      --sunken: #f2ece3;
+      --ink: #30241b;
+      --ink-soft: #61574c;
+      --gold-deep: #955500;
+      --gold-ink: #6f3700;
+      --line: #e0d7ca;
+      --line-strong: #c7b9a7;
+      --gold-wash: #ffecce;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font:
+        14px Arial,
+        sans-serif;
+    }
+    header,
+    nav,
+    .bar,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header,
+    footer {
+      padding: 16px 3vw;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    header strong {
+      font: 700 26px Georgia;
+    }
+    header strong:before {
+      content: '✳';
+      color: var(--gold-deep);
+      margin-right: 8px;
+    }
+    .grow {
+      flex: 1;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      background: white;
+      color: inherit;
+      border: 1px solid var(--line-strong);
+      padding: 10px;
+      border-radius: 8px;
+      min-width: 0;
+      min-height: 44px;
+    }
+    input,
+    textarea,
+    select {
+      width: 100%;
+    }
+    button {
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover {
+      background: var(--sunken);
+    }
+    .primary,
+    .primary:hover {
+      color: white;
+      background: var(--ink);
+    }
+    main {
+      display: grid;
+      grid-template-columns: 340px minmax(0, 1fr);
+      gap: 32px;
+      padding: 24px 3vw;
+    }
+    h1 {
+      font: 26px Georgia;
+      margin: 0 0 14px;
+    }
+    aside {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      align-self: start;
+    }
+    label {
+      display: block;
+      margin: 12px 0 4px;
+      font-weight: bold;
+      font-size: 13px;
+    }
+    label input,
+    label textarea,
+    label select {
+      display: block;
+      font-weight: 400;
+      margin-top: 5px;
+    }
+    nav {
+      margin: 18px 0 12px;
+      gap: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    nav button {
+      border: 0;
+      background: none;
+      font-size: 13px;
+      flex: 1;
+    }
+    nav .on {
+      color: var(--gold-deep);
+      border-bottom: 3px solid;
+      border-radius: 0;
+    }
+    .bar {
+      flex-wrap: nowrap;
+    }
+    .bar > * {
+      flex: 1;
+      min-width: 0;
+    }
+    .bar button {
+      flex: 0 0 auto;
+    }
+    small,
+    footer,
+    p {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink-soft);
+    }
+    .chip {
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--gold-ink);
+      background: var(--gold-wash);
+      padding: 7px 10px;
+      border-radius: 30px;
+    }
+    #preview {
+      min-width: 0;
+    }
+    #pages {
+      display: grid;
+      gap: 18px;
+      margin-top: 14px;
+    }
+    article {
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 6px 22px rgb(48 36 27 / 9%);
+    }
+    .sheet {
+      position: absolute;
+      transform-origin: top left;
+      width: 1056px;
+      height: 816px;
+      padding: 23px;
+      background: repeating-linear-gradient(45deg, var(--wash), var(--wash) 6px, white 6px, white 8px);
+      font: 15px Arial;
+      color: #192b3c;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    .paper {
+      background: white;
+      border: 2px solid var(--a);
+      border-radius: 16px;
+      padding: 28px 36px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .head,
+    .foot {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      color: var(--a);
+      font-size: 18px;
+      overflow-wrap: anywhere;
+    }
+    .seal {
+      font: bold 24px Georgia;
+      border: 2px solid;
+      padding: 12px;
+      border-radius: 8px;
+    }
+    .head img {
+      width: 88px;
+      height: 66px;
+      object-fit: contain;
+    }
+    .draft {
+      color: #9d4035;
+      font: bold 14px Arial;
+      letter-spacing: 1px;
+      white-space: nowrap;
+    }
+    .meta {
+      display: grid;
+      grid-template-columns: 190px 1fr 190px;
+      border-top: 1px solid var(--a);
+      margin-top: 18px;
+      padding-top: 18px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+    .meta b {
+      color: var(--a);
+      font-size: 18px;
+    }
+    .title {
+      text-align: center;
+      font: 30px Georgia;
+      color: var(--a);
+    }
+    .holder {
+      font: bold 23px Arial;
+      margin: 12px 0 6px;
+      color: #192b3c;
+    }
+    .center {
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .notice {
+      margin: 18px 0;
+      line-height: 1.4;
+    }
+    .foot {
+      margin-top: auto;
+      border-top: 1px solid var(--a);
+      padding-top: 16px;
+      justify-content: space-between;
+      font-size: 14px;
+    }
+    .foot span {
+      max-width: 46%;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      table-layout: fixed;
+    }
+    td,
+    th {
+      text-align: left;
+      padding: 12px;
+      overflow-wrap: anywhere;
+      line-height: 1.35;
+    }
+    th {
+      background: var(--a);
+      color: white;
+      font-size: 14px;
+    }
+    tr:nth-child(odd) td {
+      background: var(--wash);
+    }
+    .item {
+      border-top: 1px solid var(--line);
+      padding: 10px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: bold;
+      overflow-wrap: anywhere;
+    }
+    #msg {
+      color: var(--gold-ink);
+      font-weight: bold;
+    }
+    #msg:empty {
+      display: none;
+    }
+    textarea {
+      resize: vertical;
+    }
+    @media (max-width: 820px) {
+      main {
+        grid-template-columns: 100%;
+        gap: 18px;
+      }
+      header strong {
+        width: 100%;
+      }
+      header button {
+        font-size: 13px;
+      }
+      aside {
+        width: 100%;
+      }
+      #preview {
+        grid-row: 1;
+      }
+      header .grow {
+        display: none;
+      }
+    }
+    @page {
+      size: letter landscape;
+      margin: 0;
+    }
+    @media print {
+      header,
+      aside,
+      footer,
+      #preview > .bar,
+      #msg {
+        display: none !important;
+      }
+      main,
+      #pages {
+        display: block;
+        padding: 0;
+        margin: 0;
+      }
+      article {
+        display: block !important;
+        width: 11in !important;
+        height: 8.5in !important;
+        break-after: page;
+        box-shadow: none;
+      }
+      article:last-child {
+        break-after: auto;
+      }
+      .sheet {
+        transform: none !important;
+      }
+    }
+
+    #pages {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    article {
+      margin: auto;
+    }
+    #kind {
+      background: var(--paper);
+      font-weight: bold;
+    }
+    .poster {
+      width: 816px;
+      height: 1056px;
+      padding: 17px;
+      position: absolute;
+      transform-origin: top left;
+      color: var(--a);
+      background: var(--a);
+      text-align: center;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+      overflow-wrap: anywhere;
+    }
+    .frame {
+      background: #fffefa;
+      height: 100%;
+      padding: 12px;
+    }
+    .inside {
+      border: 1.6px solid #ae884c;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 22px 38px;
+      overflow: hidden;
+    }
+    .inside > * {
+      flex-shrink: 0;
+    }
+    .inside img {
+      height: 76px;
+      width: 128px;
+      object-fit: contain;
+      align-self: center;
+      margin: 12px 0;
+    }
+    .inside .seal {
+      width: 78px;
+      height: 78px;
+      display: flex;
+      flex-direction: column;
+      align-self: center;
+      justify-content: center;
+      border-radius: 50%;
+      outline: 1px solid;
+      outline-offset: 3px;
+      margin: 14px 0;
+      font: 700 22px Georgia;
+      padding: 0;
+    }
+    .inside .seal small {
+      font: 18px Georgia;
+      color: inherit;
+    }
+    .iss {
+      font: bold 25px Georgia;
+    }
+    .bilingual {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font: bold 31px Georgia;
+      margin: 12px 0 6px;
+    }
+    .bilingual:before,
+    .bilingual:after {
+      content: '';
+      height: 1px;
+      background: #ae884c;
+      flex: 1;
+      margin: 0 20px;
+    }
+    .eyebrow {
+      font: bold 14px Arial;
+      letter-spacing: 3px;
+    }
+    .venue {
+      font: bold 46px Georgia;
+      margin: 28px 0 8px;
+    }
+    .loc {
+      font: 19px Arial;
+      color: #41556b;
+    }
+    .states {
+      background: var(--a);
+      color: white;
+      display: flex;
+      justify-content: space-evenly;
+      margin: 24px 0 18px;
+      align-items: center;
+      padding: 22px 0;
+      font: bold 26px Arial;
+    }
+    .states b {
+      padding: 0 8px;
+      flex: 1;
+    }
+    .states b + b {
+      border-left: 1px solid #eee;
+    }
+    .states.solo {
+      font: 700 48px Georgia;
+      padding: 30px 0;
+    }
+    .scope {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      white-space: pre-line;
+      font: 20px/1.35 Arial;
+    }
+    .scope .standards {
+      font: bold 24px Georgia;
+    }
+    .scope .alert {
+      font: bold 17px/1.4 Arial;
+      color: #883835;
+    }
+    .scope .dep {
+      display: grid;
+      grid-template-columns: 30% 1fr;
+      text-align: left;
+      padding: 8px 4px;
+      border-bottom: 1px solid #ddd;
+      font: 16px/1.3 Arial;
+      gap: 10px;
+    }
+    .validity {
+      border-block: 1px solid #ae884c;
+      padding: 14px 0;
+      font: bold 27px Georgia;
+      margin: 20px 0;
+    }
+    .validity small {
+      display: block;
+      letter-spacing: 2px;
+      color: inherit;
+      font-weight: bold;
+    }
+    .signs {
+      display: flex;
+      justify-content: space-around;
+      margin: 18px 0 16px;
+    }
+    .signs span {
+      width: 42%;
+      border-top: 1px solid;
+      padding-top: 7px;
+    }
+    .inside.compact {
+      padding: 15px 30px;
+    }
+    .compact .venue {
+      font-size: 35px;
+      margin: 13px 0 5px;
+    }
+    .compact .scope {
+      gap: 6px;
+      font-size: 17px;
+    }
+    .compact .states {
+      margin: 12px 0;
+      padding: 14px;
+    }
+    .compact .validity {
+      margin: 12px 0;
+    }
+    .compact .dep {
+      font-size: 15px;
+      padding: 6px;
+    }
+    .compact .standards {
+      font-size: 19px;
+    }
+    .classic .frame {
+      background: #fffaf0;
+    }
+    .classic .inside {
+      border: 5px double #997036;
+    }
+    .classic .states {
+      background: transparent;
+      color: inherit;
+      border-block: 2px solid #997036;
+      font-family: Georgia;
+    }
+    .classic .states b + b {
+      border-color: #997036;
+    }
+    .clean {
+      background: white;
+    }
+    .clean .inside {
+      border: 0;
+      border-top: 12px solid;
+      background: white;
+    }
+    .clean .venue,
+    .clean .iss {
+      font-family: Arial;
+    }
+    .clean .states {
+      color: var(--a);
+      background: var(--wash);
+    }
+    .clean .validity {
+      border-color: currentColor;
+    }
+    @media print {
+      body.portrait article {
+        width: 8.5in !important;
+        height: 11in !important;
+      }
+      body.portrait .poster {
+        transform: none !important;
+      }
+      body.blocked article {
+        display: none !important;
+      }
+      body.blocked #msg {
+        display: block !important;
+      }
+    }
+    .inside .seal {
+      outline: none;
+      box-shadow:
+        0 0 0 3px #fffefa,
+        0 0 0 4px var(--a);
+    }
+    .scope {
+      gap: 0;
+    }
+    .scope > div + div {
+      margin-top: 12px;
+    }
+    .compact .scope > div + div {
+      margin-top: 6px;
+    }
+    .compact .scope {
+      gap: 0;
+    }
+    #preview {
+      align-self: start;
+      position: sticky;
+      top: 10px;
+    }
+    @media (max-width: 820px), print {
+      #preview {
+        position: static;
+      }
+    }
+    nav {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+    nav button {
+      padding: 6px 1px;
+    }
+    .toggle,
+    .actions,
+    .swatches,
+    .markRow {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin: 7px 0;
+    }
+    .toggle input {
+      min-height: 18px;
+      width: 18px;
+      height: 18px;
+      margin: 1px;
+      accent-color: var(--gold-deep);
+    }
+    .markRow {
+      display: grid;
+      grid-template-columns: 1fr 45px 38px;
+    }
+    input[type='color'] {
+      padding: 3px;
+      cursor: pointer;
+    }
+    .swatches button {
+      height: 32px;
+      min-height: 32px;
+      width: 32px;
+      border-radius: 50%;
+      padding: 0;
+    }
+    .actions button {
+      font-size: 13px;
+    }
+    h3 {
+      margin: 20px 0 8px;
+      font: 19px Georgia;
+      border-top: 1px solid var(--line);
+      padding-top: 16px;
+    }
+    .inside {
+      position: relative;
+    }
+    .inside.withleft {
+      padding-left: 184px;
+    }
+    .inside.withright {
+      padding-right: 184px;
+    }
+    .rail {
+      position: absolute;
+      top: 90px;
+      width: 150px;
+      line-height: 1.5;
+    }
+    .rail.left {
+      left: 14px;
+    }
+    .rail.right {
+      right: 14px;
+    }
+    .note {
+      white-space: pre-wrap;
+      font-size: 16px;
+      padding: 6px 8px;
+      overflow-wrap: anywhere;
+      line-height: 1.35;
+    }
+    .rail .note {
+      text-align: left;
+      font-size: 14px;
+      padding: 8px 5px;
+    }
+    .poster .states,
+    .poster.classic .states,
+    .poster.clean .states {
+      background: none;
+      padding: 0;
+      border: none;
+      align-items: stretch;
+    }
+    .poster .states b {
+      border: 1px solid currentColor;
+      margin: 0 4px;
+      padding: 16px 6px;
+      border-radius: 6px;
+      line-height: 1.1;
+      align-content: center;
+    }
+    .poster .states.solo b {
+      padding: 20px 6px;
+    }
+    .inside.compact .states b {
+      padding: 10px 4px;
+    }
+    .board {
+      white-space: pre-line;
+    }
+    .mainTitle:empty {
+      display: none;
+    }
+    .inside .seal {
+      align-items: center;
+    }
+    @media screen {
+      [data-part] {
+        cursor: pointer;
+      }
+      [data-part]:hover,
+      .target {
+        outline: 2px dashed var(--gold-deep) !important;
+        outline-offset: 2px;
+      }
+      .target {
+        box-shadow: 0 0 0 4px var(--gold-wash);
+      }
+    }
+    @media (min-width: 821px) {
+      #preview {
+        max-height: calc(100vh - 20px);
+        overflow: auto;
+      }
+      aside {
+        max-height: calc(100vh - 60px);
+        overflow: auto;
+      }
+    }
+    #addPicture {
+      background: var(--gold-wash);
+      color: var(--gold-ink);
+      border-color: var(--line-strong);
+      flex: 1;
+    }
+    #imagePanel {
+      padding: 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: var(--paper);
+    }
+    #imagePanel input {
+      padding: 0;
+      accent-color: var(--gold-deep);
+    }
+    .artwork {
+      flex: none;
+      line-height: 0;
+      padding: 3px 0;
+    }
+    .inside .artwork img,
+    .paper .artwork img {
+      max-width: 100%;
+      object-fit: contain;
+      cursor: pointer;
+    }
+    @media screen {
+      .artwork img:hover {
+        outline: 2px dashed var(--gold-deep);
+      }
+    }</style
+  ><style id="paperSize"></style>
+  <header>
+    <strong>Shutfey</strong><span class="chip">Draft studio</span>
+    <div class="grow">Tap the certificate to style individual sections.</div>
+    <button id="openFile">Open draft</button><input hidden type="file" id="file" accept=".json" /><button
+      id="save"
+    >
+      Save draft</button
+    ><button class="primary" id="printBtn">Print / Save PDF</button>
+  </header>
+  <main>
+    <aside>
+      <h1>Certificate studio</h1>
+      <div id="choose"></div>
+      <label
+        >Certificate type<select id="kind">
+          <option value="Display">Display • portrait</option>
+          <option value="Product">Product list • landscape</option>
+        </select></label
+      >
+      <div class="actions">
+        <button id="addPicture">＋ Add image</button><button hidden id="imageCount"></button>
+      </div>
+      <div id="imagePanel" hidden></div>
+      <nav id="tabs"></nav>
+      <div id="form"></div>
+    </aside>
+    <section id="preview">
+      <div class="bar">
+        <b id="count"></b><button id="prev" aria-label="Previous page">←</button
+        ><button id="next" aria-label="Next page">→</button>
+      </div>
+      <p id="msg" role="status"></p>
+      <div id="pages"></div>
+    </section>
+  </main>
+  <footer>
+    Download each draft before closing. Each file includes its images and design. Opening a file adds it to
+    this workspace. Nothing is issued or sent.
+  </footer>
+  <script type="application/json" id="context">
+    __SHUTFEY_CONTEXT__
+  </script>
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id),
+      esc = (x) => String(x).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+    const palette = {
+      Atlantic: ['#164978', '#e9f2fa'],
+      Forest: ['#155949', '#e7f4ef'],
+      Plum: ['#603663', '#f8eff9'],
+      Ink: ['#30241b', '#f2ece3'],
+    };
+    function agency(name = '', code = '', theme = 'Atlantic') {
+      return {
+        name,
+        code,
+        theme,
+        logo: '',
+        title: 'Letter of Kosher Certification',
+        contact: 'Certification office',
+        notice: 'Only the products listed below are covered, subject to the marking requirements shown.',
+      };
+    }
+    const context = JSON.parse(document.getElementById('context').textContent);
+    function cert(holder = '', site = '', id = '') {
+      return { holder, site, id, from: '', to: '', products: [] };
+    }
+    const defaults = {
+      layout: 'Executive',
+      heading: 'Certificate of Kashrut',
+      hebrew: 'תעודת הכשר',
+      status: '',
+      standards: '',
+      coverage: '',
+      departments: '',
+      restriction: '',
+      sign1: 'Rabbinic authority',
+      sign2: 'Kashrut administrator',
+      board: '',
+      hebDate: 'Yes',
+    };
+    function display(holder = '', site = '', id = '', values = {}) {
+      return { ...cert(holder, site, id), mode: 'Display', display: { ...defaults, ...values } };
+    }
+    const initial = agency(context.name, context.code);
+    initial.contact = context.phone;
+    const workspace = { profile: initial, docs: [display()] };
+    const portrait = () => d().mode === 'Display';
+    function options(key, label, values) {
+      return (
+        '<label>' +
+        label +
+        '<select data-key="' +
+        key +
+        '">' +
+        values
+          .map((val) => '<option ' + (val === d().display[key] ? 'selected' : '') + '>' + val + '</option>')
+          .join('') +
+        '</select></label>'
+      );
+    }
+    function area(key, label, rows = 2) {
+      return (
+        '<label>' +
+        label +
+        '<textarea rows="' +
+        rows +
+        '" data-key="' +
+        key +
+        '">' +
+        esc(d().display[key]) +
+        '</textarea></label>'
+      );
+    }
+    function displayForm() {
+      const z = d().display;
+      return (
+        options('layout', 'Display style', ['Executive', 'Classic', 'Minimal']) +
+        fields(z, [
+          ['status', 'Kosher status • separate with commas'],
+          ['standards', 'Standards'],
+        ]) +
+        area('coverage', 'Scope of supervision') +
+        area('departments', 'Departments • one per line: name | details', 5) +
+        area('restriction', 'Exclusions or special instructions') +
+        fields(z, [
+          ['heading', 'Title'],
+          ['hebrew', 'Hebrew title'],
+          ['sign1', 'First signer or role'],
+          ['sign2', 'Second signer or role'],
+        ]) +
+        area('board', 'Optional board members') +
+        options('hebDate', 'Include Hebrew expiration date', ['Yes', 'No'])
+      );
+    }
+    function poster() {
+      const p = a(),
+        v = d(),
+        z = v.display,
+        [color, wash] = palette[p.theme],
+        root = $('pages');
+      const stat = z.status
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const deps = z.departments.split('\n').filter((s) => s.trim());
+      const validDate = date(v.to) !== '—';
+      let heb = '';
+      if (z.hebDate === 'Yes' && validDate) {
+        try {
+          let fmt = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+            timeZone: 'UTC',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          });
+          if (fmt.resolvedOptions().calendar === 'hebrew') heb = fmt.format(new Date(v.to + 'T12:00:00Z'));
+        } catch {}
+      }
+      const today = new Date();
+      const expired =
+        v.to &&
+        v.to <
+          [
+            today.getFullYear(),
+            String(today.getMonth() + 1).padStart(2, '0'),
+            String(today.getDate()).padStart(2, '0'),
+          ].join('-');
+      const mark = p.logo
+        ? '<img alt="Agency logo" src="' + esc(p.logo) + '">'
+        : '<div class=seal>' + esc(p.code || '✳') + '<small lang=he>כשר</small></div>';
+      const el = document.createElement('article');
+      root.innerHTML = '';
+      root.append(el);
+      el.innerHTML =
+        '<div class="poster ' +
+        (z.layout === 'Minimal' ? 'clean' : z.layout === 'Classic' ? 'classic' : '') +
+        '" style="--a:' +
+        color +
+        ';--wash:' +
+        wash +
+        '"><div class=frame><div class=inside>' +
+        '<div class=draft>D R A F T &nbsp; / &nbsp; NOT VALID FOR DISPLAY</div>' +
+        mark +
+        '<div class=iss>' +
+        esc(p.name) +
+        '</div>' +
+        (z.hebrew ? '<div class=bilingual lang=he dir=rtl>' + esc(z.hebrew) + '</div>' : '') +
+        '<div class=eyebrow>' +
+        esc(z.heading.toUpperCase()) +
+        '</div><div class=venue>' +
+        esc(v.holder || 'Establishment name') +
+        '</div><div class=loc>' +
+        esc(v.site) +
+        '</div>' +
+        '<div class="states ' +
+        (stat.length === 1 ? 'solo' : '') +
+        '">' +
+        (stat.length ? stat : ['Select status'])
+          .map((s) => '<b>' + esc(s.toUpperCase()) + '</b>')
+          .join('') +
+        '</div>' +
+        '<div class=scope>' +
+        (z.standards ? '<div class=standards>' + esc(z.standards) + '</div>' : '') +
+        (deps.length
+          ? '<div class=eyebrow>DEPARTMENTS UNDER SUPERVISION</div><div class=deptRows>' +
+            deps
+              .map((line) => {
+                let [title, ...rest] = line.split('|');
+                return (
+                  '<div class=dep><b>' + esc(title) + '</b><span>' + esc(rest.join('|')) + '</span></div>'
+                );
+              })
+              .join('') +
+            '</div>'
+          : '') +
+        (z.coverage ? '<div class=cover>' + esc(z.coverage) + '</div>' : '') +
+        (z.restriction ? '<div class=alert>' + esc(z.restriction) + '</div>' : '') +
+        '</div>' +
+        '<div class=validity><small>' +
+        (expired ? 'EXPIRED' : 'VALID THROUGH') +
+        ' • DRAFT ONLY</small>' +
+        date(v.to) +
+        (heb ? ' &nbsp;·&nbsp; <bdi dir=rtl>' + esc(heb) + '</bdi>' : '') +
+        '</div>' +
+        '<div class=signs>' +
+        [z.sign1, z.sign2]
+          .filter(Boolean)
+          .map((s) => '<span>' + esc(s) + ' • Unsigned</span>')
+          .join('') +
+        '</div>' +
+        (z.board ? '<small class=board>' + esc(z.board) + '</small>' : '') +
+        '<small class=contact>' +
+        esc(p.contact) +
+        ' &nbsp; • &nbsp; ' +
+        esc(v.id) +
+        ' &nbsp; • &nbsp; Issue date ' +
+        date(v.from) +
+        '</small></div></div></div>';
+      const box = el.querySelector('.inside');
+      layout(box);
+      markWords(box);
+      const exceeds = () =>
+        box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
+      if (exceeds()) box.classList.add('compact');
+      const err = exceeds()
+        ? 'Content exceeds one page. Shorten the text before printing.'
+        : !validDate || date(v.from) === '—' || v.to < v.from
+          ? 'Check the issue and expiration dates.'
+          : ![v.holder, v.site, v.id, p.name].every((s) => s.trim())
+            ? 'Complete agency, venue, address and ID.'
+            : !stat.length || (!z.coverage.trim() && !deps.length)
+              ? 'Open Scope to add a status and the areas covered.'
+              : z.hebDate === 'Yes' && !heb
+                ? 'Hebrew calendar unavailable. Disable it under Scope to print.'
+                : '';
+      $('msg').textContent = err;
+      document.body.classList.toggle('blocked', !!err);
+      $('printBtn').disabled = !!err;
+      page = 0;
+      fit();
+    }
+
+    let activePicture = -1,
+      pictureOwner = null;
+    function pictures() {
+      const cfg = design();
+      return cfg.images || (cfg.images = []);
+    }
+    function picLimit(pic) {
+      return pic.place.endsWith('column') ? 140 : 420;
+    }
+    function dimensions(pic) {
+      const width = Math.min(pic.width, picLimit(pic), pic.locked === false ? 420 : 400 * pic.ratio);
+      return [width, pic.locked === false ? pic.height : width / pic.ratio];
+    }
+    function imagePanel() {
+      const cfg = design(),
+        arr = pictures(),
+        panel = $('imagePanel');
+      if (pictureOwner !== cfg) {
+        activePicture = -1;
+        pictureOwner = cfg;
+      }
+      $('imageCount').textContent = arr.length ? 'Images (' + arr.length + ')' : '';
+      $('imageCount').hidden = !arr.length;
+      const obj = arr[activePicture];
+      panel.innerHTML = '';
+      panel.hidden = !obj;
+      if (!obj) return;
+      const options = (pairs, selected) =>
+        pairs
+          .map(
+            ([k, v]) =>
+              '<option value="' +
+              esc(k) +
+              '" ' +
+              (selected === k ? 'selected' : '') +
+              '>' +
+              esc(v) +
+              '</option>',
+          )
+          .join('');
+      panel.innerHTML =
+        '<div class="bar"><img alt="" width="46" height="46" style="flex:none;object-fit:contain"><select aria-label="Selected image" id=whichPic>' +
+        options(
+          arr.map((p, i) => [i, i + 1 + ' • ' + p.name]),
+          activePicture,
+        ) +
+        '</select><button id=closePic aria-label="Close">×</button></div>' +
+        '<label>Placement<select id=picPlace>' +
+        options(
+          positions().map((x) => [x, x]),
+          obj.place,
+        ) +
+        '</select></label>' +
+        '<label>Alignment<select id=picAlign>' +
+        options(
+          [
+            ['left', 'Left'],
+            ['center', 'Center'],
+            ['right', 'Right'],
+          ],
+          obj.align,
+        ) +
+        '</select></label>' +
+        '<label>Width <output id=picSize></output><input id=picWidth type=range min=1 max=420 step=1></label>' +
+        '<label>Height <output id=picTall></output><input id=picHeight type=range min=1 max=400 step=1></label>' +
+        '<label class=toggle><input id=picLock type=checkbox>Lock proportions</label><small id=picHint></small>' +
+        '<div class=actions><button id=replacePic>Replace</button><button id=deletePic>Remove</button></div><small>Saved in this draft. ' +
+        (portrait() ? 'Tap an image to edit it.' : 'Repeats on every product page.') +
+        '</small>';
+      panel.querySelector('img').src = obj.src;
+      $('whichPic').onchange = (e) => {
+        activePicture = Number(e.target.value);
+        imagePanel();
+      };
+      $('closePic').onclick = () => {
+        activePicture = -1;
+        imagePanel();
+      };
+      $('picPlace').onchange = (e) => {
+        obj.place = e.target.value;
+        syncSize();
+        render();
+      };
+      $('picAlign').onchange = (e) => {
+        obj.align = e.target.value;
+        render();
+      };
+      function syncSize() {
+        const [w, h] = dimensions(obj),
+          lock = obj.locked !== false;
+        $('picLock').checked = lock;
+        $('picWidth').max = lock
+          ? Math.max(1, Math.ceil(Math.min(picLimit(obj), 400 * obj.ratio)))
+          : picLimit(obj);
+        $('picHeight').max = lock ? Math.max(1, Math.ceil(Math.min(400, picLimit(obj) / obj.ratio))) : 400;
+        $('picWidth').value = Math.round(w);
+        $('picHeight').value = Math.round(h);
+        $('picSize').textContent = Math.round(w) + ' px';
+        $('picTall').textContent = Math.round(h) + ' px';
+        $('picHint').textContent = lock
+          ? 'Unlock to change width and height separately.'
+          : 'Independent sizing may stretch the image.';
+      }
+      $('picWidth').oninput = (e) => {
+        obj.width = Number(e.target.value);
+        syncSize();
+        render();
+      };
+      $('picHeight').oninput = (e) => {
+        const height = Number(e.target.value);
+        if (obj.locked === false) obj.height = height;
+        else obj.width = Math.min(picLimit(obj), height * obj.ratio);
+        syncSize();
+        render();
+      };
+      $('picLock').onchange = (e) => {
+        const [w, h] = dimensions(obj);
+        obj.locked = e.target.checked;
+        obj.width = w;
+        if (obj.locked) delete obj.height;
+        else obj.height = h;
+        syncSize();
+        render();
+      };
+      syncSize();
+      $('replacePic').onclick = () => selectPictures(obj);
+      $('deletePic').onclick = () => {
+        arr.splice(activePicture, 1);
+        activePicture = Math.min(activePicture, arr.length - 1);
+        imagePanel();
+        render();
+      };
+    }
+    function focusPicture(i) {
+      activePicture = i;
+      imagePanel();
+      $('imagePanel').scrollIntoView({ block: 'nearest' });
+    }
+    function selectPictures(old) {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/png,image/jpeg,image/webp';
+      input.multiple = !old;
+      input.onchange = () => addPictures(Array.from(input.files), old);
+      input.click();
+    }
+    function decodePicture(file) {
+      return new Promise((resolve, reject) => {
+        if (file.size > 5 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
+          return reject(Error('Use PNG, JPEG or WebP files up to 5 MB each.'));
+        const reader = new FileReader(),
+          image = new Image();
+        reader.onerror = image.onerror = () => reject(Error('Cannot read ' + file.name));
+        reader.onload = () => {
+          image.src = reader.result;
+        };
+        image.onload = () => {
+          if (!image.naturalWidth || !image.naturalHeight) return reject(Error('Invalid image.'));
+          resolve({ src: reader.result, name: file.name, ratio: image.naturalWidth / image.naturalHeight });
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    async function addPictures(files, old) {
+      if (!files.length) return;
+      const owner = design(),
+        arr = pictures();
+      try {
+        const loaded = await Promise.all(files.map(decodePicture));
+        if (owner !== design() || (old && !arr.includes(old))) return;
+        const index = old ? arr.indexOf(old) : arr.length;
+        if (old) Object.assign(old, loaded[0]);
+        else
+          for (const data of loaded)
+            arr.push({
+              ...data,
+              width: Math.max(24, Math.min(120, Math.round(42 * data.ratio) * 2)),
+              place: portrait() ? 'Above signatures' : 'Above title',
+              align: 'center',
+            });
+        render();
+        focusPicture(index);
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+    $('addPicture').onclick = () => selectPictures();
+    $('imageCount').onclick = () => focusPicture(activePicture < 0 ? 0 : activePicture);
+    function drawPicture(el, pic, i) {
+      el.className = 'artwork';
+      el.style.textAlign = pic.align;
+      const img = document.createElement('img');
+      img.src = pic.src;
+      img.alt = pic.name;
+      const [w, h] = dimensions(pic);
+      img.style.objectFit = pic.locked === false ? 'fill' : 'contain';
+      img.style.width = w + 'px';
+      img.style.height = h + 'px';
+      img.onclick = () => focusPicture(i);
+      el.append(img);
+    }
+
+    let selected = '';
+    const colors = ['#174b83', '#216341', '#9a2933', '#654087', '#8d581f', '#202529', '#ffffff'];
+    const presets = { meat: colors[2], dairy: colors[0], pareve: colors[1], parve: colors[1] };
+    const hex = (x) => typeof x === 'string' && /^#[a-f0-9]{6}$/i.test(x);
+    const isStatus = (k) => k.indexOf('status:') === 0;
+    const statusKey = (s) => 'status:' + s.trim().toLowerCase();
+    function design() {
+      const key = portrait() ? 'portraitStyle' : 'listStyle';
+      return d()[key] || (d()[key] = { styles: {}, blocks: [], marks: [], hidden: [] });
+    }
+    function positions() {
+      return portrait()
+        ? [
+            'Above agency',
+            'Below agency',
+            'Below title',
+            'Below address',
+            'Below statuses',
+            'Above expiration',
+            'Above signatures',
+            'Footer',
+            'Left column',
+            'Right column',
+          ]
+        : ['Above title', 'Below address', 'Above products', 'Below products', 'Footer'];
+    }
+    function statuses() {
+      return [
+        ...new Set(
+          (portrait() ? d().display.status.split(',') : d().products.map((r) => r.status))
+            .map((x) => x.trim())
+            .filter(Boolean),
+        ),
+      ];
+    }
+    function parts() {
+      return Object.entries({
+        ...Object.fromEntries(statuses().map((s) => [statusKey(s), s + ' • status'])),
+        agency: 'Agency name',
+        title: 'English heading',
+        holder: 'Certificate holder',
+        site: 'Address',
+        ...(portrait()
+          ? {
+              hebrew: 'Hebrew heading',
+              standards: 'Standards',
+              dept: 'Departments heading',
+              items: 'Department details',
+              coverage: 'Coverage',
+              restriction: 'Restrictions',
+              expiry: 'Expiration date',
+              signs: 'Signers',
+              board: 'Board members',
+            }
+          : { notice: 'Certificate wording', columns: 'Column headings', products: 'Product names' }),
+        footer: 'Footer',
+        ...Object.fromEntries(
+          design().blocks.map((b, i) => ['block' + i, 'Text ' + (i + 1) + ' • ' + b.text.slice(0, 23)]),
+        ),
+      });
+    }
+    function getStyle(k) {
+      return design().styles[k] || {};
+    }
+    function paint(node, key) {
+      if (!node) return;
+      node.dataset.part = key;
+      const opt = getStyle(key),
+        s = node.style;
+      if (isStatus(key)) {
+        s.color = hex(opt.color) ? opt.color : presets[key.slice(7)] || '#193452';
+        s.backgroundColor = hex(opt.bg) ? opt.bg : '#ffffff';
+      } else {
+        if (hex(opt.color)) s.color = opt.color;
+        if (hex(opt.bg)) s.backgroundColor = opt.bg;
+      }
+      if (opt.size >= 12 && opt.size <= 64) s.fontSize = Number(opt.size) + 'px';
+      if (['left', 'center', 'right'].includes(opt.align)) s.textAlign = opt.align;
+      if (opt.bold) s.fontWeight = 'bold';
+      if (opt.italic) s.fontStyle = 'italic';
+      if (opt.serif) s.fontFamily = 'Georgia,serif';
+      if (tab === 3 && key === selected) node.classList.add('target');
+    }
+    function layout(box) {
+      const cfg = design(),
+        post = portrait(),
+        q = (s) => box.querySelector(s);
+      const targets = post
+        ? {
+            agency: '.iss',
+            title: '.inside>.eyebrow',
+            hebrew: '.bilingual',
+            holder: '.venue',
+            site: '.loc',
+            standards: '.standards',
+            dept: '.scope>.eyebrow',
+            items: '.deptRows',
+            coverage: '.cover',
+            restriction: '.alert',
+            expiry: '.validity',
+            signs: '.signs',
+            board: '.board',
+            footer: '.contact',
+          }
+        : {
+            agency: '.head .grow',
+            title: '.mainTitle',
+            holder: '.holder',
+            site: '.paper>.center',
+            notice: '.notice',
+            columns: 'thead tr',
+            footer: '.foot',
+          };
+      for (const [key, sel] of Object.entries(targets)) {
+        const el = q(sel);
+        if (!el) continue;
+        if (
+          (cfg.hidden.includes(key) && ['title', 'hebrew', 'dept', 'signs', 'board'].includes(key)) ||
+          !el.textContent.trim()
+        ) {
+          el.remove();
+          continue;
+        }
+        paint(el, key);
+        if (key === 'columns')
+          el.querySelectorAll('th').forEach((t) => {
+            t.style.color = el.style.color || 'white';
+            t.style.background = el.style.backgroundColor || 'var(--a)';
+          });
+      }
+      if (cfg.hidden.includes('logo')) {
+        const logo = q('.seal,img');
+        if (logo) logo.remove();
+      }
+      if (post) {
+        if (cfg.hidden.includes('stamp') && q('.seal small')) q('.seal small').remove();
+        box.querySelectorAll('.states b').forEach((t) => paint(t, statusKey(t.textContent)));
+      }
+      const anchors = post
+        ? ['.draft', '.iss', '.inside>.eyebrow', '.loc', '.states', '.scope', '.validity', '.contact']
+        : ['.head', '.paper>.center', '.notice', 'table', '.foot'];
+      if (post && q('.scope>.eyebrow') && typeof cfg.deptTitle === 'string') {
+        const heading = q('.scope>.eyebrow');
+        if (cfg.deptTitle.trim()) heading.textContent = cfg.deptTitle;
+        else heading.remove();
+      }
+      const tails = {};
+      [...cfg.blocks, ...pictures()].forEach((b, i) => {
+        const imageIndex = i - cfg.blocks.length;
+        if (imageIndex < 0 && !b.text.trim()) return;
+        const idx = positions().indexOf(b.place),
+          el = document.createElement('div');
+        if (imageIndex >= 0) drawPicture(el, b, imageIndex);
+        else {
+          el.textContent = b.text;
+          el.className = 'note';
+          el.dir = 'auto';
+          paint(el, 'block' + i);
+        }
+        if (post && idx >= 8) {
+          const side = idx === 8 ? 'left' : 'right';
+          let col = q('.rail.' + side);
+          if (!col) {
+            col = document.createElement('div');
+            col.className = 'rail ' + side;
+            box.classList.add('with' + side);
+            box.append(col);
+          }
+          col.append(el);
+        } else {
+          let pos = Math.max(idx, 0);
+          while (pos && !q(anchors[pos])) pos--;
+          const anchor = tails[pos] || q(anchors[pos]);
+          anchor.after(el);
+          tails[pos] = el;
+        }
+      });
+    }
+    function markWords(root) {
+      const rules = design()
+        .marks.filter((m) => m.word.trim() && hex(m.color))
+        .sort((a, b) => b.word.length - a.word.length);
+      if (!rules.length) return;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      const nodes = [];
+      while ((node = walker.nextNode()))
+        if (!node.parentElement.closest('.draft,.validity,.foot b,.states,.pg,.contact,td:nth-child(3)'))
+          nodes.push(node);
+      for (const n of nodes) {
+        let str = n.data;
+        const fragment = document.createDocumentFragment();
+        let changed = false;
+        while (str) {
+          let best = null,
+            index = -1;
+          for (const r of rules) {
+            const at = str.toLowerCase().indexOf(r.word.toLowerCase());
+            if (at >= 0 && (index === -1 || at < index)) {
+              index = at;
+              best = r;
+            }
+          }
+          if (!best) break;
+          changed = true;
+          fragment.append(str.slice(0, index));
+          const span = document.createElement('span');
+          span.style.color = best.color;
+          span.textContent = str.slice(index, index + best.word.length);
+          fragment.append(span);
+          str = str.slice(index + best.word.length);
+        }
+        if (changed) {
+          fragment.append(str);
+          n.replaceWith(fragment);
+        }
+      }
+    }
+    function extras() {
+      const f = $('form'),
+        cfg = design(),
+        choices = parts();
+      if (!choices.some(([k]) => k === selected)) selected = choices[0][0];
+      const opt = getStyle(selected),
+        bi = selected.startsWith('block') ? Number(selected.slice(5)) : -1,
+        b = cfg.blocks[bi];
+      const list = (arr, value) =>
+        arr
+          .map(
+            ([k, v]) =>
+              '<option value="' +
+              esc(k) +
+              '" ' +
+              (k === value ? 'selected' : '') +
+              '>' +
+              esc(v) +
+              '</option>',
+          )
+          .join('');
+      const toggle = (id, label, on) =>
+        '<label class=toggle><input type=checkbox id="' +
+        id +
+        '" ' +
+        (on ? 'checked' : '') +
+        '>' +
+        label +
+        '</label>';
+      const visible = portrait()
+        ? {
+            logo: 'Agency logo',
+            stamp: 'Hebrew on seal',
+            hebrew: 'Hebrew heading',
+            title: 'English heading',
+            dept: 'Departments heading',
+            signs: 'Signers',
+            board: 'Board members',
+          }
+        : { logo: 'Agency logo', title: 'Certificate heading' };
+      const color = opt.color || presets[selected.slice(7)] || palette[a().theme][0];
+      f.innerHTML =
+        '<small>Tap text in the preview or select a section here.</small><label>Style this element<select id=target>' +
+        list(choices, selected) +
+        '</select></label>' +
+        (b
+          ? '<textarea id=noteText rows=4 aria-label="Text block">' +
+            esc(b.text) +
+            '</textarea><label>Placement<select id=place>' +
+            list(
+              positions().map((p) => [p, p]),
+              b.place,
+            ) +
+            '</select></label><div class=actions><button id=moveUp>Earlier</button><button id=moveDown>Later</button><button id=removeNote>Remove</button></div>'
+          : '') +
+        '<div class=bar><label>Text color<input id=fg type=color value="' +
+        esc(color) +
+        '"></label><label>Background<input id=bg type=color value="' +
+        esc(opt.bg || '#ffffff') +
+        '"></label></div><div class=swatches>' +
+        colors
+          .map(
+            (c) =>
+              '<button aria-label="Text ' +
+              c +
+              '" data-ink="' +
+              c +
+              '" style="background:' +
+              c +
+              '"></button>',
+          )
+          .join('') +
+        '</div>' +
+        '<div class=bar><label>Size (px)<input type=number id=sz min=12 max=64 placeholder="Auto" value="' +
+        esc(opt.size || '') +
+        '"></label><label>Alignment<select id=al>' +
+        list(
+          [
+            ['', 'Default'],
+            ['left', 'Left'],
+            ['center', 'Center'],
+            ['right', 'Right'],
+          ],
+          opt.align,
+        ) +
+        '</select></label></div><div class=actions>' +
+        ['bold', 'italic', 'serif']
+          .map((k) => toggle(k, k[0].toUpperCase() + k.slice(1), opt[k]))
+          .join('') +
+        '</div>' +
+        '<div class=actions><button id=resetStyle>Reset style</button><button id=newNote>＋ Text block</button></div>' +
+        '<h3>Color a word or phrase</h3><small>Applies to matching text in this draft. Set status colors separately above.</small>' +
+        cfg.marks
+          .map(
+            (m, i) =>
+              '<div class=markRow><input aria-label="Phrase" value="' +
+              esc(m.word) +
+              '"><input aria-label="Phrase color" type=color value="' +
+              esc(m.color) +
+              '"><button aria-label="Remove phrase">×</button></div>',
+          )
+          .join('') +
+        '<button id=newMark>＋ Phrase</button><h3>Visible sections</h3>' +
+        Object.entries(visible)
+          .map(([k, v]) => toggle('show' + k, v, !cfg.hidden.includes(k)))
+          .join('') +
+        (portrait()
+          ? '<label>Departments heading<input id="deptTitle" value="' +
+            esc(typeof cfg.deptTitle === 'string' ? cfg.deptTitle : 'DEPARTMENTS UNDER SUPERVISION') +
+            '"></label>' +
+            toggle('calendar', 'Hebrew expiration date', d().display.hebDate === 'Yes') +
+            '<button id=english>Hide all built-in Hebrew</button>'
+          : '');
+      const refresh = () => {
+        extras();
+        render();
+      };
+      const set = (k, v) => {
+        cfg.styles[selected] = { ...getStyle(selected), [k]: v };
+        render();
+      };
+      $('target').onchange = (e) => {
+        selected = e.target.value;
+        refresh();
+      };
+      $('fg').oninput = (e) => set('color', e.target.value);
+      $('bg').oninput = (e) => set('bg', e.target.value);
+      f.querySelectorAll('[data-ink]').forEach(
+        (el) =>
+          (el.onclick = () => {
+            $('fg').value = el.dataset.ink;
+            set('color', el.dataset.ink);
+          }),
+      );
+      $('sz').oninput = (e) => set('size', +e.target.value);
+      $('al').onchange = (e) => set('align', e.target.value);
+      for (const k of ['bold', 'italic', 'serif']) $(k).onchange = (e) => set(k, e.target.checked);
+      $('resetStyle').onclick = () => {
+        delete cfg.styles[selected];
+        refresh();
+      };
+      $('newNote').onclick = () => {
+        selected = 'block' + cfg.blocks.length;
+        cfg.blocks.push({ text: 'New text', place: 'Below address' });
+        refresh();
+        $('noteText').select();
+      };
+      if (b) {
+        $('noteText').oninput = (e) => {
+          b.text = e.target.value;
+          $('target').selectedOptions[0].textContent = 'Text ' + (bi + 1) + ' • ' + b.text.slice(0, 23);
+          render();
+        };
+        $('place').onchange = (e) => {
+          b.place = e.target.value;
+          render();
+        };
+        function reorder(j) {
+          const entries = cfg.blocks.map((block, i) => [block, cfg.styles['block' + i]]);
+          const [entry] = entries.splice(bi, 1);
+          if (j >= 0) entries.splice(j, 0, entry);
+          cfg.blocks.forEach((_, i) => delete cfg.styles['block' + i]);
+          cfg.blocks = entries.map(([block, style], i) => {
+            if (style) cfg.styles['block' + i] = style;
+            return block;
+          });
+          selected = j >= 0 ? 'block' + j : '';
+          refresh();
+        }
+        $('moveUp').disabled = !bi;
+        $('moveDown').disabled = bi === cfg.blocks.length - 1;
+        $('moveUp').onclick = () => reorder(bi - 1);
+        $('moveDown').onclick = () => reorder(bi + 1);
+        $('removeNote').onclick = () => reorder(-1);
+      }
+      $('newMark').onclick = () => {
+        cfg.marks.push({ word: '', color: colors[2] });
+        refresh();
+        Array.from(f.querySelectorAll('.markRow')).pop().firstChild.focus();
+      };
+      f.querySelectorAll('.markRow').forEach((row, i) => {
+        row.children[0].oninput = (e) => {
+          cfg.marks[i].word = e.target.value;
+          render();
+        };
+        row.children[1].oninput = (e) => {
+          cfg.marks[i].color = e.target.value;
+          render();
+        };
+        row.lastChild.onclick = () => {
+          cfg.marks.splice(i, 1);
+          refresh();
+        };
+      });
+      for (const k of Object.keys(visible))
+        $('show' + k).onchange = (e) => {
+          cfg.hidden = cfg.hidden.filter((x) => x !== k);
+          if (!e.target.checked) cfg.hidden.push(k);
+          render();
+        };
+      if (portrait()) {
+        $('deptTitle').oninput = (e) => {
+          cfg.deptTitle = e.target.value;
+          render();
+        };
+        $('calendar').onchange = (e) => {
+          d().display.hebDate = e.target.checked ? 'Yes' : 'No';
+          render();
+        };
+        $('english').onclick = () => {
+          cfg.hidden = [...new Set([...cfg.hidden, 'stamp', 'hebrew'])];
+          d().display.hebDate = 'No';
+          refresh();
+        };
+      }
+    }
+    $('pages').onclick = (e) => {
+      const item = e.target.closest('[data-part]');
+      if (!item) return;
+      selected = item.dataset.part;
+      const pg = page;
+      draw(3);
+      page = Math.min(pg, $('pages').children.length - 1);
+      fit();
+      $('target').scrollIntoView({ block: 'nearest' });
+    };
+    function checkDesign(c) {
+      if (!c) return;
+      if (
+        c.images !== undefined &&
+        (!Array.isArray(c.images) ||
+          c.images.some(
+            (p) =>
+              !p ||
+              typeof p.name !== 'string' ||
+              typeof p.place !== 'string' ||
+              !['left', 'center', 'right'].includes(p.align) ||
+              !Number.isFinite(p.width) ||
+              p.width <= 0 ||
+              p.width > 420 ||
+              (p.locked === false && (!Number.isFinite(p.height) || p.height <= 0 || p.height > 400)) ||
+              !Number.isFinite(p.ratio) ||
+              p.ratio <= 0 ||
+              typeof p.src !== 'string' ||
+              !/^data:image[/](png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(p.src),
+          ))
+      )
+        throw Error('Invalid image');
+      if (
+        !Array.isArray(c.hidden) ||
+        !Array.isArray(c.blocks) ||
+        !Array.isArray(c.marks) ||
+        !c.styles ||
+        typeof c.styles !== 'object' ||
+        Array.isArray(c.styles) ||
+        c.blocks.some((b) => typeof b.text !== 'string' || typeof b.place !== 'string') ||
+        c.marks.some((m) => typeof m.word !== 'string' || !hex(m.color)) ||
+        Object.values(c.styles).some(
+          (o) => !o || typeof o !== 'object' || (o.color && !hex(o.color)) || (o.bg && !hex(o.bg)),
+        )
+      )
+        throw Error();
+    }
+
+    let di = 0,
+      tab = 0,
+      page = 0;
+    const a = () => d().localProfile || (d().localProfile = { ...workspace.profile }),
+      d = () => workspace.docs[di];
+    function pick(id, label, list, val) {
+      return (
+        '<div class=bar><label>' +
+        label +
+        '<select id="' +
+        id +
+        '">' +
+        list
+          .map(
+            (n, i) =>
+              '<option ' +
+              (i === val ? 'selected' : '') +
+              ' value="' +
+              i +
+              '">' +
+              esc(n || 'Untitled') +
+              '</option>',
+          )
+          .join('') +
+        '</select></label><button style="margin-top:26px" id="add' +
+        id +
+        '" aria-label="New ' +
+        label +
+        '">＋</button></div>'
+      );
+    }
+    function selectors() {
+      $('choose').innerHTML = pick(
+        'doc',
+        'Local drafts',
+        workspace.docs.map((c) => c.holder),
+        di,
+      );
+      $('doc').onchange = (e) => {
+        di = +e.target.value;
+        draw(0);
+      };
+      $('adddoc').onclick = () => {
+        const next = portrait() ? display() : cert();
+        next.localProfile = { ...a() };
+        di = workspace.docs.push(next) - 1;
+        draw(0);
+      };
+    }
+    function venuePicker() {
+      const label = document.createElement('label');
+      label.textContent = 'Start a new draft from an establishment';
+      const input = document.createElement('select');
+      input.add(new Option('Choose an establishment', ''));
+      context.venues.forEach((v, i) =>
+        input.add(new Option([v.name, v.address].filter(Boolean).join(' • '), String(i))),
+      );
+      input.onchange = () => {
+        const v = context.venues[input.value];
+        if (!v) return;
+        const next = portrait() ? display(v.name, v.address) : cert(v.name, v.address);
+        next.localProfile = { ...a() };
+        di = workspace.docs.push(next) - 1;
+        draw(0);
+      };
+      label.append(input);
+      if (context.venues.length) $('form').prepend(label);
+    }
+    function fields(o, arr) {
+      return arr
+        .map(
+          ([k, l, type = 'text']) =>
+            '<label>' +
+            l +
+            '<input data-key="' +
+            k +
+            '" type="' +
+            type +
+            '" value="' +
+            esc(o[k]) +
+            '"></label>',
+        )
+        .join('');
+    }
+    function draw(n) {
+      tab = n;
+      page = 0;
+      selectors();
+      imagePanel();
+      $('kind').value = portrait() ? 'Display' : 'Product';
+      $('kind').onchange = (e) => {
+        d().mode = e.target.value;
+        if (!d().display) d().display = { ...defaults };
+        draw(0);
+      };
+      document.body.classList.toggle('portrait', portrait());
+      $('paperSize').textContent =
+        '@page{size:letter ' + (portrait() ? 'portrait' : 'landscape') + ';margin:0}';
+      $('tabs').innerHTML = ['Details', 'Brand', portrait() ? 'Scope' : 'Products', 'Design']
+        .map((s, i) => '<button class="' + (i === n ? 'on' : '') + '">' + s + '</button>')
+        .join('');
+      Array.from($('tabs').children).forEach((b, i) => (b.onclick = () => draw(i)));
+      const f = $('form');
+      if (tab === 3) {
+        extras();
+        render();
+        return;
+      }
+      if (!tab)
+        f.innerHTML = fields(d(), [
+          ['holder', portrait() ? 'Establishment name' : 'Certificate holder'],
+          ['site', portrait() ? 'Venue address' : 'Manufacturer & production site'],
+          ['id', 'Certificate ID'],
+          ['from', 'Issue date', 'date'],
+          ['to', 'Valid through', 'date'],
+        ]);
+      if (!tab) venuePicker();
+      if (tab === 1) {
+        f.innerHTML =
+          '<small>Brand settings are saved with the selected draft.</small>' +
+          fields(a(), [
+            ...(portrait()
+              ? []
+              : [
+                  ['title', 'Document heading'],
+                  ['notice', 'Certification wording'],
+                ]),
+            ['contact', 'Footer contact'],
+          ]) +
+          '<label>Color<select data-key="theme">' +
+          Object.keys(palette)
+            .map((k) => '<option ' + (k === a().theme ? 'selected' : '') + '>' + k + '</option>')
+            .join('') +
+          '</select></label><label>Logo • PNG or JPEG<input type=file accept="image/png,image/jpeg" id=logo></label><button id=clear>Use initials</button>';
+        $('clear').onclick = () => {
+          a().logo = '';
+          render();
+        };
+        $('logo').onchange = (e) => {
+          const file = e.target.files[0],
+            target = a();
+          if (!file) return;
+          if (file.size > 1500000 || !['image/jpeg', 'image/png'].includes(file.type))
+            return alert('Choose a PNG or JPEG smaller than 1.5 MB.');
+          let r = new FileReader();
+          r.onload = () => {
+            target.logo = r.result;
+            render();
+          };
+          r.readAsDataURL(file);
+        };
+      }
+      if (tab === 2 && portrait()) f.innerHTML = displayForm();
+      else if (tab === 2) {
+        f.innerHTML =
+          '<button id=add>＋ Add product</button><p>Review the products included on this draft.</p>' +
+          d()
+            .products.map(
+              (o, i) =>
+                '<details class=item data-i="' +
+                i +
+                '"><summary>' +
+                esc(o.name || 'New product') +
+                '</summary>' +
+                fields(o, [
+                  ['code', 'Item code'],
+                  ['name', 'Product'],
+                  ['status', 'Kosher status'],
+                  ['mark', 'Marking requirement'],
+                  ['uid', 'Product ID'],
+                ]) +
+                '<button data-remove="' +
+                i +
+                '">Remove product</button></details>',
+            )
+            .join('') +
+          '<label>Paste rows from a spreadsheet<textarea rows=4 id=paste placeholder="Code, product, status, marking requirement, product ID (tab-separated)"></textarea></label><button id=append>Append rows</button>';
+        $('add').onclick = () => {
+          d().products.push({ code: '', name: '', status: '', mark: '', uid: '' });
+          draw(2);
+          let last = f.querySelectorAll('details');
+          last[last.length - 1].open = true;
+          last[last.length - 1].querySelector('input').focus();
+        };
+        f.querySelectorAll('[data-remove]').forEach(
+          (b) =>
+            (b.onclick = () => {
+              d().products.splice(+b.dataset.remove, 1);
+              draw(2);
+            }),
+        );
+        $('append').onclick = () => {
+          const rows = $('paste')
+            .value.split(/\r?\n/)
+            .filter((s) => s.trim())
+            .map((s) => s.split('\t'));
+          if (!rows.length || rows.some((r) => r.length !== 5))
+            return alert('Paste five columns without a header.');
+          d().products.push(
+            ...rows.map(([code, name, status, mark, uid]) => ({ code, name, status, mark, uid })),
+          );
+          draw(2);
+        };
+      }
+      f.querySelectorAll('[data-key]').forEach(
+        (i) =>
+          (i.oninput = () => {
+            let item = i.closest('details'),
+              o = item
+                ? d().products[+item.dataset.i]
+                : tab === 1
+                  ? a()
+                  : tab === 2 && portrait()
+                    ? d().display
+                    : d();
+            o[i.dataset.key] = i.value;
+            if (item) item.querySelector('summary').textContent = o.name || 'New product';
+            if (['holder', 'name'].includes(i.dataset.key) && !item) selectors();
+            render();
+          }),
+      );
+      render();
+    }
+    function date(s) {
+      return /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(Date.parse(s))
+        ? new Date(s + 'T00:00:00Z').toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            timeZone: 'UTC',
+          })
+        : '—';
+    }
+    function render() {
+      if (portrait()) return poster();
+      const p = a(),
+        v = d(),
+        [color, wash] = palette[p.theme],
+        root = $('pages');
+      root.innerHTML = '';
+      let body,
+        box,
+        num = 0,
+        invalid = false;
+      function sheet() {
+        const el = document.createElement('article');
+        root.append(el);
+        num++;
+        el.innerHTML =
+          '<div class=sheet style="--a:' +
+          color +
+          ';--wash:' +
+          wash +
+          '"><div class=paper><div class=head>' +
+          (p.logo
+            ? '<img alt="Agency logo" src="' + esc(p.logo) + '">'
+            : '<div class=seal>' + esc(p.code || '✳') + '</div>') +
+          '<b class=grow>' +
+          esc(p.name || 'Agency name') +
+          '</b><span class=draft>DRAFT • NOT VALID</span></div><div class=meta><div>Issued<br><b>' +
+          date(v.from) +
+          '</b><br>ID ' +
+          esc(v.id) +
+          '</div><div class=title><div class=mainTitle>' +
+          esc(p.title) +
+          '</div><div class=holder>' +
+          esc(v.holder || 'Certificate holder') +
+          '</div></div><div style="text-align:right">Valid through<br><b>' +
+          date(v.to) +
+          '</b><br>' +
+          v.products.length +
+          ' products</div></div><div class=center>' +
+          esc(v.site) +
+          '</div><div class="center notice">' +
+          esc(p.notice) +
+          '</div><table><thead><tr><th style="width:13%">Item code</th><th style="width:31%">Product</th><th style="width:14%">Status</th><th style="width:26%">Requirement</th><th>Product ID</th></tr></thead><tbody></tbody></table><div class=foot><span>' +
+          esc(p.contact) +
+          '</span><b>Unsigned draft • No certification issued</b><span class=pg></span></div></div></div>';
+        body = el.querySelector('tbody');
+        box = el.querySelector('.paper');
+        layout(box);
+        markWords(box);
+      }
+      sheet();
+      for (const row of v.products) {
+        if (body.rows.length === 6) sheet();
+        let tr = body.insertRow();
+        for (const k of ['code', 'name', 'status', 'mark', 'uid']) {
+          const cell = tr.insertCell();
+          cell.textContent = row[k];
+          if (k === 'status') paint(cell, statusKey(row[k]));
+          if (k === 'name') paint(cell, 'products');
+        }
+        markWords(tr);
+        if (box.scrollHeight > box.clientHeight && body.rows.length > 1) {
+          tr.remove();
+          sheet();
+          body.append(tr);
+        }
+        if (box.scrollHeight > box.clientHeight) invalid = true;
+      }
+      root.querySelectorAll('.pg').forEach((e, i) => (e.textContent = 'Page ' + (i + 1) + ' of ' + num));
+      invalid =
+        invalid ||
+        Array.from(root.querySelectorAll('.paper')).some(
+          (e) => e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth,
+        );
+      let err = invalid
+        ? 'Text exceeds the printable area. Shorten the longest fields.'
+        : !v.from || !v.to || v.from > v.to
+          ? 'Check issue and expiration dates.'
+          : ![p.name, v.holder, v.site, v.id].every((s) => s.trim())
+            ? 'Complete the agency, holder, site and ID fields.'
+            : !v.products.length ||
+                v.products.some((r) => ![r.name, r.status, r.mark].every((s) => s.trim()))
+              ? 'Add products with a status and marking requirement.'
+              : '';
+      $('msg').textContent = err;
+      $('printBtn').disabled = !!err;
+      document.body.classList.toggle('blocked', !!err);
+      page = Math.min(page, num - 1);
+      fit();
+    }
+    function fit() {
+      const w = Math.min($('preview').clientWidth, portrait() ? 690 : 1056),
+        s = w / (portrait() ? 816 : 1056),
+        all = $('pages').children;
+      Array.from(all).forEach((el, i) => {
+        el.style.width = w + 'px';
+        el.style.height = (portrait() ? 1056 : 816) * s + 'px';
+        el.firstChild.style.transform = 'scale(' + s + ')';
+        el.style.display = i === page ? 'block' : 'none';
+      });
+      $('count').textContent = 'Preview  ·  ' + (page + 1) + ' / ' + all.length;
+      $('prev').disabled = page === 0;
+      $('next').disabled = page === all.length - 1;
+    }
+    $('prev').onclick = () => {
+      page--;
+      fit();
+    };
+    $('next').onclick = () => {
+      page++;
+      fit();
+    };
+    window.onresize = fit;
+    $('printBtn').onclick = async () => {
+      try {
+        await Promise.all(Array.from($('pages').querySelectorAll('img')).map((im) => im.decode()));
+        if (!$('printBtn').disabled) window.print();
+      } catch {
+        alert('An image could not load. Replace or remove it before printing.');
+      }
+    };
+    $('save').onclick = () => {
+      let link = document.createElement('a');
+      link.href = URL.createObjectURL(
+        new Blob(
+          [
+            JSON.stringify({
+              agencyId: context.agencyId,
+              profile: a(),
+              doc: { ...d(), localProfile: undefined },
+            }),
+          ],
+          { type: 'application/json' },
+        ),
+      );
+      link.download = 'Shutfey-' + d().id.replace(/[^a-z0-9-]/gi, '_') + '.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+    };
+    $('openFile').onclick = () => $('file').click();
+    $('file').onchange = async (e) => {
+      let file = e.target.files[0];
+      if (!file) return;
+      try {
+        const input = JSON.parse(await file.text());
+        const { agencyId, profile: p, doc: v } = input;
+        if (agencyId !== context.agencyId) {
+          alert('Select a draft saved for this agency.');
+          return;
+        }
+        p.name = context.name;
+        p.code = context.code;
+        delete v.localProfile;
+        const valid = (o, keys) => keys.every((k) => typeof o[k] === 'string');
+        if (
+          !valid(p, Object.keys(agency())) ||
+          !Object.prototype.hasOwnProperty.call(palette, p.theme) ||
+          (p.logo && !/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(p.logo)) ||
+          !valid(
+            v,
+            Object.keys(cert()).filter((k) => k !== 'products'),
+          ) ||
+          !Array.isArray(v.products) ||
+          !v.products.every((r) => valid(r, ['name', 'code', 'uid', 'mark', 'status']))
+        )
+          throw Error();
+        if ((v.mode === 'Display' && !v.display) || (v.display && !valid(v.display, Object.keys(defaults))))
+          throw Error();
+        checkDesign(v.portraitStyle);
+        checkDesign(v.listStyle);
+        v.localProfile = p;
+        di = workspace.docs.push(v) - 1;
+        draw(0);
+      } catch {
+        alert('Choose a saved Shutfey draft JSON file.');
+      }
+      e.target.value = '';
+    };
+    // Re-check layout on print and block browser-menu printing of incomplete drafts.
+    window.onbeforeprint = () => render();
+    draw(0);
+  </script>
+</html>

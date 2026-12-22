@@ -3409,10 +3409,17 @@ export default function App() {
         agencyTimeZone={currentUser.agencyTimeZone}
       />
 
-      {!isKiosk && currentUser.role === 'admin' && <AgencySettingsSheet
-        isOpen={isAgencySettingsOpen} onClose={() => setIsAgencySettingsOpen(false)}
-        onSaved={(a) => setCurrentUser((prev) => prev ? { ...prev, agencyName: a.name || prev.agencyName, agencyTimeZone: isValidTimeZone(a.timeZone) ? a.timeZone : undefined } : prev)}
-      />}
+      {!isKiosk && currentUser.role === 'admin' && <React.Fragment key={`settings:${currentUser.agencyId}:${currentUser.id}`}>
+        <AgencySettingsSheet
+          certificateContext={currentUser.agencyId ? {
+            agencyId: currentUser.agencyId,
+            shortCode: currentUser.agencyShortCode || '',
+            venues: venueListLoading || venuesLoadFailed ? [] : venues,
+          } : undefined}
+          isOpen={isAgencySettingsOpen} onClose={() => setIsAgencySettingsOpen(false)}
+          onSaved={(a) => setCurrentUser((prev) => prev ? { ...prev, agencyName: a.name || prev.agencyName, agencyTimeZone: isValidTimeZone(a.timeZone) ? a.timeZone : undefined } : prev)}
+        />
+      </React.Fragment>}
       {!isKiosk && currentUser.role === 'admin' && isLogoFeatureOn(currentUser) && <AgencyLogoSheet
         isOpen={isAgencyLogoOpen} onClose={() => setIsAgencyLogoOpen(false)}
         agencyName={currentUser.agencyName || ''} agencyShortCode={currentUser.agencyShortCode || ''}
