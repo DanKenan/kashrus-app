@@ -18,6 +18,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import webpush from 'web-push';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { installSigning } from './src/server/certificateSigning.ts';
 import * as media from './src/server/media.js';
 import {
   agencyPublicProfile,
@@ -757,6 +758,7 @@ const PUBLIC_API_ROUTES: Array<{ method: string; path: string }> = [
   { method: 'GET', path: '/health' },
   { method: 'GET', path: '/sources/oauth/google_sheets/callback' },
   { method: 'GET', path: '/sources/oauth/excel/callback' },
+  { method: 'POST', path: '/certificates/signing/guest' },
   { method: 'POST', path: '/auth/login' },
   { method: 'POST', path: '/auth/setup' },
   { method: 'POST', path: '/auth/forgot-password' },
@@ -10707,6 +10709,21 @@ app.delete('/api/agency/invites/:id', async (req, res) => {
 // ---------------------------------------------------------------------------
 const invitePreviewLimiter = createWindowLimiter({ max: 60, windowMs: 60 * 60 * 1000, maxKeys: 10000 });
 const inviteAcceptLimiter = createWindowLimiter({ max: 20, windowMs: 15 * 60 * 1000, maxKeys: 10000 });
+const signingLimit = createWindowLimiter({ max: 100, windowMs: 15 * 60 * 1000, maxKeys: 10000 });
+installSigning(app, {
+  database: () => firestoreDb,
+  trusted: requestOriginTrusted,
+  limited: (req, res) => inviteRateLimited(signingLimit, 'signing', req, res),
+  admin: (req, res) => {
+    const user = requireAdmin(req, res);
+    if (!user) return null;
+    if ((req as any).kiosk || !user.id || req.body?.agency !== rowAgencyId(user)) {
+      res.status(403).json({ error: 'Open the correct agency to sign.' });
+      return null;
+    }
+    return { owner: user.id, agency: rowAgencyId(user) };
+  },
+});
 const INVITE_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
 function inviteRateLimited(limiter: ReturnType<typeof createWindowLimiter>, key: string, req: any, res: any): boolean {

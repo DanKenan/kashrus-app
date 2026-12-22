@@ -873,6 +873,7 @@
     ><button id="printBtn">Print / Save PDF</button>
     <button id="downloadDisplay">Download draft PDF</button>
     <button class="primary" id="handCopy">PDF for hand signing</button>
+    <button id="eSign">Sign or request signatures</button>
     <small id="exportHint" role="status"></small>
   </header>
   <main>
@@ -1124,7 +1125,7 @@
       $('msg').textContent = err;
       document.body.classList.toggle('blocked', !!err);
       $('printBtn').disabled = !!err;
-      $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
+      $('eSign').hidden = $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
       $('handCopy').disabled = $('downloadDisplay').disabled = !!err;
       $('exportHint').textContent = (err ? err + ' ' : '') +
         'Save draft creates an editable JSON file. Print and draft PDF keep draft markings.' +
@@ -2200,7 +2201,7 @@
               : '';
       $('msg').textContent = err;
       $('printBtn').disabled = !!err;
-      $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
+      $('eSign').hidden = $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
       $('handCopy').disabled = $('downloadDisplay').disabled = !!err;
       $('exportHint').textContent = (err ? err + ' ' : '') +
         'Save draft creates an editable JSON file. Print and draft PDF keep draft markings.' +
@@ -2282,7 +2283,7 @@
       add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
       return new Blob(chunks, { type: 'application/pdf' });
     }
-    async function renderDisplay(copy) {
+    async function renderDisplay(copy, snapshot = false) {
       // Freeze the actual layout, including inline artwork, at three times preview resolution.
       copy.style.transform = 'none';
       copy.querySelectorAll('.target').forEach(el => el.classList.remove('target'));
@@ -2300,10 +2301,53 @@
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0);
       if (!ctx.getImageData(30, 30, 1, 1).data[3]) throw Error('Empty render');
+      if (snapshot) {
+        for (const quality of [0.93, 0.84, 0.74]) {
+          const image = canvas.toDataURL('image/jpeg', quality).split(',')[1];
+          if (image && image.length <= 850000) return image;
+        }
+        throw Error('Large image');
+      }
       const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.98));
       if (jpeg?.type !== 'image/jpeg') throw Error('JPEG unavailable');
       return displayPdf(await jpeg.arrayBuffer(), canvas.width, canvas.height);
     }
+    $('eSign').onclick = async () => {
+      if (!portrait() || $('printBtn').disabled) return;
+      const original = $('pages').querySelector('.poster');
+      if (!original.querySelector('.signs > span') || original.querySelector('.validity small').textContent.includes('EXPIRED'))
+        return alert('Check the expiration date and show the signature lines under Design.');
+      $('eSign').disabled = true;
+      const copy = original.cloneNode(true);
+      try {
+        await Promise.all(Array.from(original.querySelectorAll('img'), img => img.decode()));
+        if (!original.isConnected) return;
+        copy.querySelectorAll('.draft,.draftOnly').forEach(el => el.remove());
+        copy.style.transform = 'none';
+        copy.style.visibility = 'hidden';
+        copy.querySelector('.signs').style.paddingTop = '48px';
+        original.parentElement.append(copy);
+        const inside = copy.querySelector('.inside');
+        if (inside.scrollHeight > inside.clientHeight + 1) inside.classList.add('compact');
+        if (inside.scrollHeight > inside.clientHeight + 1 || inside.scrollWidth > inside.clientWidth + 1)
+          return alert('Leave room above the signatures. Reduce image sizes or shorten the text.');
+        const pageRect = copy.getBoundingClientRect();
+        const slots = [...copy.querySelectorAll('.signs > span')].map(el => {
+          const box = el.getBoundingClientRect();
+          return { name: el.textContent.trim(), x: box.left - pageRect.left,
+            y: box.top - pageRect.top, width: box.width };
+        });
+        copy.remove();
+        copy.style.visibility = '';
+        const image = await renderDisplay(copy, true);
+        if (original.isConnected) parent.postMessage({kind: 'certificate-sign', title: d().holder, image, slots}, new URL(document.baseURI).origin);
+      } catch {
+        alert('Could not prepare this copy. Try smaller images.');
+      } finally {
+        copy.remove();
+        $('eSign').disabled = $('printBtn').disabled;
+      }
+    };
     $('downloadDisplay').onclick = () => downloadPoster(false);
     $('handCopy').onclick = () => downloadPoster(true);
     async function downloadPoster(handCopy) {
