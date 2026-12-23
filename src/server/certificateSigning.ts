@@ -9,7 +9,8 @@ type Slot = {
   proof?: string;
   expires?: number;
   failures?: number;
-  ink?: number[][];
+  // Firestore supports an array of maps, but not an array of arrays.
+  ink?: {points: number[]}[];
   signedAt?: number;
   method?: string;
 };
@@ -93,7 +94,7 @@ function signedPage(p: Packet) {
     '0.05 0.16 0.31 RG 1 J 1 j 1.15 w',
   ];
   for (const s of p.slots) {
-    const ink = s.ink!.flat();
+    const ink = s.ink!.flatMap(stroke => stroke.points);
     const xs = ink.filter((_, i) => i % 2 === 0),
       ys = ink.filter((_, i) => i % 2 === 1);
     const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
@@ -103,7 +104,7 @@ function signedPage(p: Packet) {
       (s.width - 8) / Math.max(1, Math.max(...xs) - Math.min(...xs)),
       42 / Math.max(1, bottom - Math.min(...ys)),
     );
-    for (const stroke of s.ink!) {
+    for (const {points: stroke} of s.ink!) {
       for (let i = 0; i < stroke.length; i += 2) {
         const x = s.x + s.width / 2 + (stroke[i] - mid) * scale;
         const y = s.y - 3 - (bottom - stroke[i + 1]) * scale;
@@ -296,7 +297,7 @@ export function installSigning(app: Express, cfg: Config) {
           if (caller && action === 'revoke') clear(s);
           else if (action === 'accept' && req.body.consent === true) {
             if (caller && s.proof) return fail(409);
-            s.ink = signatureInk(ink);
+            s.ink = signatureInk(ink).map(points => ({points}));
             s.method = guest ? 'link' : 'admin';
             s.signedAt = now;
             clear(s);
