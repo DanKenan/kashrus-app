@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { SignatureDesk } from './CertificateSigning';
 import type { Venue } from '../types';
 import { certificateDirectory, studioDocument } from './certificateDraft';
 import React, { useEffect, useId, useRef, useState } from 'react';
@@ -39,7 +40,25 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
   const [error, setError] = useState<string | null>(null);
   const [studio, setStudio] = useState('');
   const [opening, setOpening] = useState(false);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const openedSession = useRef<string | null>(null);
+  const [signing, setSigning] = useState<React.ComponentProps<typeof SignatureDesk>['copy'] | undefined>();
+  useEffect(() => {
+    if (!studio) return;
+    const receive = (event: MessageEvent) => {
+      if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null' ||
+          openedSession.current !== sessionCredentialKey() || event.data?.kind !== 'certificate-sign') return;
+      const { image, title, slots } = event.data;
+      if (typeof image !== 'string' || !image.startsWith('/9j/') || image.length > 850000 ||
+          typeof title !== 'string' || !Array.isArray(slots) || !slots.length || slots.length > 2 ||
+          slots.some(s => !s || typeof s.name !== 'string')) return;
+      setSigning({ image, title, slots });
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, [studio]);
   const leaveStudio = () => {
+    if (signing !== undefined) { setSigning(undefined); return; }
     if (window.confirm('Leave Certificate Studio? Download any drafts you want to keep before leaving.')) setStudio('');
   };
   async function openStudio() {
@@ -61,6 +80,7 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
       const styled = template.replace('/* picker-font */', () => pickerFont.startsWith('data:')
         ? `@font-face{font-family:'DM Sans';font-weight:100 1000;font-display:swap;src:url("${pickerFont}") format('woff2')}`
         : '');
+      openedSession.current = session;
       setStudio(studioDocument(styled, agencyId, loaded, certificateContext.shortCode, certificateContext.venues, directory));
     } catch {
       setError('Could not open Certificate Studio. Check your connection and try again.');
@@ -106,7 +126,7 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
     const root = dialog.current;
     const focusable = (): HTMLElement[] => Array.from<HTMLElement>(root?.querySelectorAll<HTMLElement>(
       'iframe, button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]'
-    ) || []);
+    ) || []).filter(el => !el.closest('[hidden]'));
     focusable()[0]?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current(); }
@@ -167,12 +187,15 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
 
   if (studio) return <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
     className="fixed inset-0 z-50 flex flex-col bg-paper text-ink">
-    <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2">
+    <div hidden={signing !== undefined} className="flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2">
       <h2 id={titleId} className="text-base font-bold">Certificate Studio · Local drafts</h2>
+      <button type="button" className={buttonClass} onClick={() => setSigning(null)}>Signature requests</button>
       <button type="button" aria-label="Close" className={buttonClass} onClick={leaveStudio}>Close</button>
     </div>
-    <iframe title="Certificate draft designer" className="min-h-0 w-full flex-1 border-0"
+    <iframe ref={frame} hidden={signing !== undefined} title="Certificate draft designer" className="min-h-0 w-full flex-1 border-0"
       sandbox="allow-scripts allow-downloads allow-modals" srcDoc={studio} />
+    {agencyId && signing !== undefined && <SignatureDesk agency={agencyId} session={openedSession.current}
+      copy={signing} close={() => setSigning(undefined)} />}
   </div>;
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4">

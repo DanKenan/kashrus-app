@@ -1,4 +1,4 @@
-import {StrictMode} from 'react';
+import {StrictMode, lazy, Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import { registerSW } from 'virtual:pwa-register';
@@ -34,12 +34,17 @@ installChunkReload();
 // before the first paint (see lib/desktopMode.ts). Needs the CSS above to be loaded.
 startDesktopModeFix();
 
+const GuestSignature = lazy(() => import('./components/CertificateSigning').then(m => ({ default: m.GuestSignature })));
+const signingLink = location.hash.startsWith('#certificate-sign=') ? location.hash.slice(18) : null;
+if (signingLink !== null) history.replaceState(null, '', location.pathname);
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
+      {signingLink !== null ? <Suspense fallback="Opening certificate…"><GuestSignature token={signingLink} /></Suspense> : <>
       <DesktopModeNote />
       <App />
       <UpdateBanner />
+      </>}
     </MotionConfig>
   </StrictMode>,
 );
