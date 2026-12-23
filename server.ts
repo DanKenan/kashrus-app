@@ -18,6 +18,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import webpush from 'web-push';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { templateHandler } from './src/server/certificateTemplates.ts';
 import { installSigning } from './src/server/certificateSigning.ts';
 import * as media from './src/server/media.js';
 import {
@@ -532,6 +533,7 @@ app.post('/api/sources/upload', (req, res, next) => {
 app.use('/api/visits/reports', express.json({ limit: '20mb' }));
 // The accountant endpoint accepts JSON null to clear the agency's accountant.
 app.use('/api/inspections/accountant', express.json({ limit: '2mb', strict: false }));
+app.use('/api/certificates/templates', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '2mb' }));
 // WRITECUT: every database write below is attributed to the route that caused it.
 app.use(writeMeterMiddleware);
@@ -10710,6 +10712,21 @@ app.delete('/api/agency/invites/:id', async (req, res) => {
 const invitePreviewLimiter = createWindowLimiter({ max: 60, windowMs: 60 * 60 * 1000, maxKeys: 10000 });
 const inviteAcceptLimiter = createWindowLimiter({ max: 20, windowMs: 15 * 60 * 1000, maxKeys: 10000 });
 const signingLimit = createWindowLimiter({ max: 100, windowMs: 15 * 60 * 1000, maxKeys: 10000 });
+app.post('/api/certificates/templates', templateHandler({
+  database: () => firestoreDb,
+  trusted: requestOriginTrusted,
+  limited: (req, res) => inviteRateLimited(signingLimit, 'templates', req, res),
+  admin: (req, res) => {
+    const user = requireAdmin(req, res);
+    if (!user) return null;
+    const agency = rowAgencyId(user);
+    if ((req as any).kiosk || !user.id || req.body?.agency !== agency) {
+      res.status(403).json({error: 'Open the correct agency to manage templates.'});
+      return null;
+    }
+    return {owner:user.id, agency};
+  },
+}));
 installSigning(app, {
   database: () => firestoreDb,
   trusted: requestOriginTrusted,

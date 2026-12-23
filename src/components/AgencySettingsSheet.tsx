@@ -45,9 +45,34 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
   const [signing, setSigning] = useState<React.ComponentProps<typeof SignatureDesk>['copy'] | undefined>();
   useEffect(() => {
     if (!studio) return;
-    const receive = (event: MessageEvent) => {
+    const receive = async (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null' ||
-          openedSession.current !== sessionCredentialKey() || event.data?.kind !== 'certificate-sign') return;
+          openedSession.current !== sessionCredentialKey()) return;
+      if (event.data?.kind === 'certificate-template' && event.ports[0]) {
+        const port = event.ports[0];
+        const { action, mode, name, version, format } = event.data;
+        try {
+          if (!agencyId || !openedSession.current) throw new Error();
+          const response = await apiFetch('/api/certificates/templates', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agency: agencyId, action, mode, name, version, format }),
+          });
+          const result = response.status === 413
+            ? { error: 'Reduce the images to keep the template under 6 MB.' }
+            : await response.json();
+          if (openedSession.current !== sessionCredentialKey() || event.source !== frame.current?.contentWindow)
+            throw new Error();
+          port.postMessage(response.ok ? result : { error: result.error || 'Could not access templates.' });
+        } catch {
+          port.postMessage({ error: 'Check your connection and reopen the studio to access templates.' });
+        } finally {
+          port.close();
+        }
+        return;
+      }
+      if (event.data?.kind !== 'certificate-sign') return;
       const { image, title, slots } = event.data;
       if (typeof image !== 'string' || !image.startsWith('/9j/') || image.length > 850000 ||
           typeof title !== 'string' || !Array.isArray(slots) || !slots.length || slots.length > 2 ||
@@ -56,7 +81,7 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [studio]);
+  }, [studio, agencyId]);
   const leaveStudio = () => {
     if (signing !== undefined) { setSigning(undefined); return; }
     if (window.confirm('Leave Certificate Studio? Download any drafts you want to keep before leaving.')) setStudio('');
@@ -147,7 +172,7 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
       document.removeEventListener('focusin', onFocus);
       previous?.focus();
     };
-  }, [studio]);
+  }, [studio, agencyId]);
 
   const changes: Record<string, string> = {};
   if (loaded) {
