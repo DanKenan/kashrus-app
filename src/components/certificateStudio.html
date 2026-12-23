@@ -914,6 +914,50 @@
     .wide .identity .rail.left { position: static; width: 100%; }
     .wide .identity .rail img { max-width: 100%; }
     @media print { .poster.wide { transform: none !important; } }
+    .floating {
+      position: absolute; margin: 0; padding: 0; z-index: 1; cursor: move;
+      max-width: none; object-fit: contain;
+    }
+    .seal.floating {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; color: var(--a); background: white; border-radius: 50%;
+    }
+    .seal.floating small { color: inherit; font-size: .72em; }
+    .draft,.draftOnly { position: relative; z-index: 2; }
+    #arrange[open] {
+      display: flex; flex-direction: column; background: var(--surface);
+      width: 100vw; height: 100dvh; max-height: 100%; max-width: 100%;
+      border: 0; margin: 0; padding: 0; color: var(--ink); overflow: auto;
+      font: 14px/1.4 'DM Sans', system-ui, sans-serif;
+    }
+    #arrange .bar { padding: 8px 12px; gap: 6px; }
+    #arrange button { width: auto; padding: 8px 12px; margin: 0; min-height: 44px; }
+    #arrange select { margin: 0; flex: 1; min-width: 88px; width: 0; font-size: 16px; }
+    #arrange .arrangeTitle { font: bold 20px Georgia, serif; flex: 1; }
+    #artStage {
+      position: relative; flex: 1; min-height: 160px; overflow: hidden;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      background: var(--sunken); cursor: grab; outline-offset: -3px;
+    }
+    #artStage > div { left: 0; top: 0; box-shadow: 0 4px 16px var(--line-strong); pointer-events: none; }
+    #artStage [data-move] * { pointer-events: none; }
+    #artStage [data-move] { pointer-events: auto; cursor: move; -webkit-user-drag: none; }
+    #artStage .moving { outline: var(--handle) dashed var(--gold-deep); outline-offset: 2px; }
+    #grip {
+      position: absolute; height: 26px; width: 26px; border-radius: 50%;
+      transform: translate(-50%,-50%); cursor: nwse-resize; background: var(--gold-deep);
+      border: 2px solid var(--surface); color: white; font: bold 16px/22px Arial; text-align: center;
+    }
+    #imagePanel label[hidden] { display: none; }
+    #arrange .toggle { display: flex; gap: 5px; align-items: center; }
+    #arrange #moveLock { min-width: 18px; width: 18px; }
+    #moveHint { padding: 0 14px 10px; font-size: 13px; color: var(--ink-soft); }
+    #moveSize { font-variant-numeric: tabular-nums; font-size: 13px; }
+    #arrange input { margin: 0; width: 100%; min-width: 64px; flex: 1; accent-color: var(--gold-deep); }
+    #arrange #reserveRow[hidden] { display: none; }
+    #arrange #reserveRow { padding-top: 0; }
+    #arrange .sliders { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 8px; padding: 0 14px 8px; }
+    @media print { #arrange[open] { display: none; } }
     .format-bar { display: flex; gap: 8px; margin-top: 14px; }
     .format-bar button { flex: 1; padding: 8px; font-size: 13px; color: var(--gold-ink); }
     #formats { background: var(--gold-wash); }
@@ -949,6 +993,43 @@
     <button id="eSign">Sign or request signatures</button>
     <small id="exportHint" role="status"></small>
   </header>
+  <dialog id="arrange" aria-labelledby="arrangeTitle">
+    <div class="bar">
+      <strong class="arrangeTitle" id="arrangeTitle">Move &amp; resize</strong>
+      <button id="undoMove">Cancel</button>
+      <button id="keepMove" class="primary">Done</button>
+    </div>
+    <div id="moveHint">Drag or pinch an image to move or resize it. Pinch the page to zoom. Check for overlapping text before signing.</div>
+    <div id="artStage" tabindex="0" aria-label="Certificate editor. Use arrow keys to move the selected image."></div>
+    <div class="bar">
+      <select id="moveTarget" aria-label="Image to position"></select>
+      <button id="zoomOut" aria-label="Zoom out">−</button>
+      <button id="fitMove">Fit</button>
+      <button id="zoomIn" aria-label="Zoom in">+</button>
+    </div>
+    <div class="sliders">
+      <span>Width</span><input type="range" id="moveWidth" aria-label="Image width" min="12">
+      <span>Height</span><input type="range" id="moveHeight" aria-label="Image height" min="12">
+    </div>
+    <div class="bar">
+      <select id="movePreset" aria-label="Position preset">
+        <option value="">Place…</option><option value="tl">Top left</option>
+        <option value="tr">Top right</option><option value="ml">Middle left</option>
+        <option value="mc">Center</option><option value="mr">Middle right</option>
+        <option value="bl">Bottom left</option><option value="bc">Bottom center</option><option value="br">Bottom right</option>
+      </select>
+      <label class="toggle" style="margin:0"><input id="moveLock" type="checkbox" checked>Lock ratio</label><output id="moveSize"></output>
+      <button id="resetMove">Auto layout</button>
+    </div>
+    <div id="reserveRow" class="bar">
+      <label for="reserveArt" style="margin:0">Text space</label>
+      <select id="reserveArt">
+        <option value="">Free overlay</option>
+        <option value="left">Keep text to the right</option>
+        <option value="right">Keep text to the left</option>
+      </select>
+    </div>
+  </dialog>
   <main>
     <aside>
       <h1>Certificate studio</h1>
@@ -994,6 +1075,7 @@
       <div class="actions">
         <button id="addPicture">＋ Add image</button><button hidden id="imageCount"></button>
       </div>
+      <button id="moveArt" aria-haspopup="dialog">Move &amp; resize logo and images</button>
       <div id="imagePanel" hidden></div>
       <nav id="tabs"></nav>
       <div id="form"></div>
@@ -1234,13 +1316,16 @@
         box.style.removeProperty('padding-left');
         box.append(identity);
       }
+      positionArt(box);
       markWords(box);
       const exceeds = () =>
         box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1 ||
         Array.from(box.querySelectorAll('.artwork,.identity')).some(el =>
           el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
       if (exceeds()) box.classList.add('compact');
-      const err = exceeds()
+      const crowded = () => box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) -
+        parseFloat(getComputedStyle(box).paddingRight) < 200;
+      const err = crowded() ? 'Leave more room for text. Move the image or change Text space.' : exceeds()
         ? 'Content exceeds one page. Shorten the text before printing.'
         : !validDate || date(v.from) === '—' || v.to < v.from
           ? 'Check the issue and expiration dates.'
@@ -1345,6 +1430,14 @@
         activePicture = -1;
         imagePanel();
       };
+      const freeButton = document.createElement('button');
+      freeButton.textContent = obj.free ? 'Edit free placement' : 'Move freely on page';
+      freeButton.onclick = () => moveArt(String(activePicture));
+      panel.querySelector('.bar').after(freeButton);
+      if (obj.free) {
+        panel.querySelectorAll('label').forEach(label => label.hidden=true);
+        $('picHint').textContent='Choose Auto layout in the editor to return to a column.';
+      }
       $('picPlace').onchange = (e) => {
         obj.place = e.target.value;
         obj.width = Math.min(picLimit(obj), obj.width);
@@ -1393,7 +1486,7 @@
         syncSize();
         render();
       };
-      syncSize();
+      if (!obj.free) syncSize();
       $('replacePic').onclick = () => selectPictures(obj);
       $('deletePic').onclick = () => {
         arr.splice(activePicture, 1);
@@ -1461,6 +1554,7 @@
       el.className = 'artwork';
       el.style.textAlign = pic.align;
       const img = document.createElement('img');
+      img.dataset.move = String(i);
       img.src = pic.src;
       img.alt = pic.name;
       const [w, h] = dimensions(pic);
@@ -1471,6 +1565,210 @@
       el.append(img);
     }
 
+    // Store page-space coordinates, never viewport pixels or transient zoom.
+    const clampArt = (v, min, max) => Math.max(min, Math.min(max,v));
+    const artSize = () => vertical() ? [816,1056] : [1056,816];
+    function boundArt(rect) {
+      const [pw,ph] = artSize();
+      const w = clampArt(rect.w, 1, pw), h = clampArt(rect.h, 1, ph);
+      return {x:clampArt(rect.x,0,pw-w), y:clampArt(rect.y,0,ph-h), w,h};
+    }
+    function placeArt(node, rect) {
+      const {x,y,w,h} = boundArt(rect);
+      node.classList.add('floating');
+      Object.assign(node.style, {left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+      if (node.classList.contains('seal')) node.style.fontSize = Math.min(w,h)*.24+'px';
+      else node.style.objectFit = rect.stretch ? 'fill' : 'contain';
+    }
+    function positionArt(box) {
+      const sheet = box.closest('.poster,.sheet');
+      const logo = box.querySelector('img[alt="Agency logo"]:not([data-move]), .seal');
+      if (logo) logo.dataset.move = 'logo';
+      sheet.querySelectorAll('[data-move]').forEach(node => {
+        const key = node.dataset.move;
+        const free = key === 'logo' ? getStyle('logo').free : pictures()[+key].free;
+        if (!free) return;
+        sheet.append(node);
+        placeArt(node,free);
+        if (portrait() && ['left','right'].includes(free.reserve)) {
+          const r=boundArt(free), side=free.reserve;
+          const room = side==='left' ? r.x+r.w : artSize()[0]-r.x;
+          const prop = side==='left' ? 'paddingLeft' : 'paddingRight';
+          box.style[prop] = Math.max(parseFloat(getComputedStyle(box)[prop]),room+16)+'px';
+        }
+      });
+    }
+    const stage = $('artStage'), arrange = $('arrange');
+    function moveArt(preferred) {
+      const sheet = () => $('pages').children[page].firstElementChild;
+      const choices = [...sheet().querySelectorAll('[data-move]')].map(n => n.dataset.move);
+      if (!choices.length) return alert('Add an image or show the logo under Design.');
+      const [pw,ph] = artSize();
+      const cfg = design(), images = pictures();
+      const previous = structuredClone({logo:cfg.styles.logo, images:images.map(p=>p.free)});
+      const model = key => key === 'logo' ? (cfg.styles.logo ||= {}) : images[+key];
+      const target = $('moveTarget');
+      target.replaceChildren(...choices.map(key => new Option(key === 'logo' ? 'Agency logo' : images[+key].name, key)));
+      target.value = choices.includes(preferred) ? preferred : choices[0];
+      let paper, zoom=1, left=0, top=0, scale=1, gesture, changed=false;
+      const fingers = new Map();
+      const grip = document.createElement('span');
+      grip.id = 'grip';
+      grip.textContent = '↘';
+      const active = () => paper.querySelector('[data-move="'+target.value+'"]');
+      const coords = () => {
+        const r=active().getBoundingClientRect(), base=paper.getBoundingClientRect();
+        return boundArt({x:(r.left-base.left)/scale,y:(r.top-base.top)/scale,w:r.width/scale,h:r.height/scale});
+      };
+      function highlight() {
+        paper.querySelector('.moving')?.classList.remove('moving');
+        const node = active();
+        node.classList.add('moving');
+        const {x,y,w,h} = coords();
+        grip.style.left = (left+(x+w)*scale)+'px';
+        grip.style.top = (top+(y+h)*scale)+'px';
+        $('moveWidth').value = Math.round(w);
+        $('moveHeight').value = Math.round(h);
+        $('moveSize').textContent = Math.round(w)+' × '+Math.round(h);
+        $('resetMove').disabled = !model(target.value).free;
+        $('reserveArt').value = model(target.value).free?.reserve || '';
+      }
+      function view(next=zoom, x=stage.clientWidth/2, y=stage.clientHeight/2, dx=0, dy=0) {
+        const old = scale;
+        zoom = clampArt(next,1,8);
+        scale = zoom*Math.min((stage.clientWidth-28)/pw,(stage.clientHeight-28)/ph);
+        const axis = (v,mid,delta,max,dim) => dim<=max ? (max-dim)/2 :
+          clampArt(mid+delta-(mid-v)*scale/old,max-dim,0);
+        left = axis(left,x,dx,stage.clientWidth,pw*scale);
+        top = axis(top,y,dy,stage.clientHeight,ph*scale);
+        paper.style.transform = 'translate('+left+'px,'+top+'px) scale('+scale+')';
+        paper.style.setProperty('--handle',2/scale+'px');
+        highlight();
+      }
+      function rebuild() {
+        paper = sheet().cloneNode(true);
+        paper.querySelectorAll('.target').forEach(el=>el.classList.remove('target'));
+        stage.replaceChildren(paper,grip);
+        view();
+        changed=false;
+      }
+      function update(rect) {
+        const entry = model(target.value);
+        entry.free = {...boundArt(rect),reserve:rect.reserve ?? entry.free?.reserve ?? '',stretch:!!(entry.free?.stretch || entry.locked===false || rect.stretch)};
+        const node=active();
+        if (!node.classList.contains('floating')) {
+          render();
+          rebuild();
+        } else {
+          placeArt(node,entry.free);
+          changed=true;
+          highlight();
+        }
+      }
+      function resize(r,factor,dx=0,dy=0) {
+        factor=clampArt(factor,Math.min(1,12/Math.max(r.w,r.h)),Math.min(pw/r.w,ph/r.h));
+        update({x:r.x+dx+r.w*(1-factor)/2,y:r.y+dy+r.h*(1-factor)/2,w:r.w*factor,h:r.h*factor});
+      }
+      function touch() {
+        const [a,b=a] = fingers.values();
+        return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+      }
+      function begin(mode) {
+        gesture = {mode,start:touch(),rect:coords()};
+      }
+      const point = e => {
+        const r=stage.getBoundingClientRect();
+        return {x:e.clientX-r.left,y:e.clientY-r.top};
+      };
+      stage.onpointerdown = e => {
+        if (fingers.size>=2 || e.button!==0) return;
+        e.preventDefault();
+        stage.setPointerCapture(e.pointerId);
+        fingers.set(e.pointerId,point(e));
+        if (fingers.size===2) return begin(gesture.mode==='page'?'page':'image');
+        const item=e.target.closest('[data-move]');
+        if (item) {target.value=item.dataset.move; highlight();}
+        begin(e.target===grip?'grip':item?'image':'page');
+      };
+      stage.onpointermove = e => {
+        if (!fingers.has(e.pointerId)) return;
+        fingers.set(e.pointerId,point(e));
+        const {mode,start,rect:r}=gesture, now=touch();
+        const dx=(now.x-start.x)/scale, dy=(now.y-start.y)/scale;
+        if (mode==='page') {
+          view(zoom*now.d/start.d,start.x,start.y,now.x-start.x,now.y-start.y);
+          gesture.start=now;
+        } else if (mode==='grip') {
+          const factor=clampArt(1+(dx*r.w+dy*r.h)/(r.w*r.w+r.h*r.h),
+            Math.min(1,12/Math.max(r.w,r.h)),Math.min((pw-r.x)/r.w,(ph-r.y)/r.h));
+          update({...r,w:r.w*factor,h:r.h*factor});
+        } else resize(r,now.d/start.d,dx,dy);
+      };
+      stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = e => {
+        if (!fingers.delete(e.pointerId)) return;
+        if (fingers.size) begin(gesture.mode==='page'?'page':'image');
+        else if (changed) { render(); rebuild(); }
+      };
+      stage.onkeydown = e => {
+        const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+        if (!dir) return;
+        e.preventDefault();
+        const r=coords(), n=e.shiftKey?10:1;
+        update({...r,x:r.x+dir[0]*n,y:r.y+dir[1]*n});
+      };
+      target.onchange=highlight;
+      $('zoomIn').onclick=()=>view(zoom*1.4);
+      $('zoomOut').onclick=()=>view(zoom/1.4);
+      $('fitMove').onclick=()=>view(1);
+      $('moveWidth').max=pw;
+      $('moveHeight').max=ph;
+      for (const [id,key] of [['moveWidth','w'],['moveHeight','h']]) {
+        $(id).onchange=()=>{if(changed){ render(); rebuild(); }};
+        $(id).oninput=e=>{
+          const r=coords(), value=Number(e.target.value);
+          if ($('moveLock').checked) resize(r,value/r[key]);
+          else update({...r,[key]:value,stretch:true});
+        };
+      }
+      $('movePreset').onchange=e=>{
+        const [v,h]=e.target.value;
+        if (!v) return;
+        const r=coords();
+        update({...r,x:h==='l'?24:h==='c'?(pw-r.w)/2:pw-r.w-24,
+          y:v==='t'?24:v==='m'?(ph-r.h)/2:ph-r.h-24});
+        e.target.value='';
+        if (changed) { render(); rebuild(); }
+      };
+      $('reserveRow').hidden=!portrait();
+      $('reserveArt').onchange=e=>{
+        update({...coords(),reserve:e.target.value});
+        render();
+        rebuild();
+      };
+      $('resetMove').onclick=()=>{delete model(target.value).free;render();rebuild();};
+      function finish(save) {
+        observer.disconnect();
+        if (!save) {
+          if (previous.logo) cfg.styles.logo=previous.logo;
+          else delete cfg.styles.logo;
+          images.forEach((p,i)=>{if(previous.images[i]) p.free=previous.images[i];else delete p.free;});
+        }
+        arrange.close();
+        stage.replaceChildren();
+        imagePanel();
+        render();
+      }
+      const observer = new ResizeObserver(()=>{if(arrange.open)view(1);});
+      $('undoMove').onclick=()=>finish(false);
+      $('keepMove').onclick=()=>finish(true);
+      arrange.oncancel=e=>{e.preventDefault();finish(false);};
+      $('moveLock').checked=true;
+      $('movePreset').value='';
+      arrange.showModal();
+      rebuild();
+      observer.observe(stage);
+    }
+    $('moveArt').onclick = () => moveArt('logo');
     let selected = '';
     const colors = ['#174b83', '#216341', '#9a2933', '#654087', '#8d581f', '#202529', '#ffffff'];
     const presets = { meat: colors[2], dairy: colors[0], pareve: colors[1], parve: colors[1] };
@@ -1630,6 +1928,10 @@
           el.className = 'note';
           el.dir = 'auto';
           paint(el, 'block' + i);
+        }
+        if (imageIndex >= 0 && b.free) {
+          box.closest('.poster,.sheet').append(el.firstElementChild);
+          return;
         }
         if (post && (b.place === 'Left column' || b.place === 'Right column')) {
           const side = b.place === 'Left column' ? 'left' : 'right';
@@ -1912,6 +2214,7 @@
       }
     }
     $('pages').onclick = (e) => {
+      if (e.target.dataset.move === 'logo') return moveArt('logo');
       const item = e.target.closest('[data-part]');
       if (!item) return;
       selected = item.dataset.part;
@@ -1923,12 +2226,15 @@
     };
     function checkDesign(c) {
       if (!c) return;
+      const validFree = r => r === undefined || (r && [r.x,r.y,r.w,r.h].every(n =>
+        Number.isFinite(n) && n >= 0 && n <= 1056) && r.w > 0 && r.h > 0);
+      if (!validFree(c.styles?.logo?.free)) throw Error('Invalid logo position.');
       if (
         c.images !== undefined &&
         (!Array.isArray(c.images) ||
           c.images.some(
             (p) =>
-              !p ||
+              !p || !validFree(p.free) ||
               typeof p.name !== 'string' ||
               typeof p.place !== 'string' ||
               !['left', 'center', 'right'].includes(p.align) ||
@@ -2471,6 +2777,7 @@
         body = el.querySelector('tbody');
         box = el.querySelector('.paper');
         layout(box);
+        positionArt(box);
         markWords(box);
       }
       sheet();
