@@ -926,6 +926,9 @@
         logo: '',
         title: 'Letter of Kosher Certification',
         contact: 'Certification office',
+        footerAddress: '',
+        footerEmail: '',
+        footerWebsite: '',
         notice: 'Only the products listed below are covered, subject to the marking requirements shown.',
       };
     }
@@ -1000,6 +1003,11 @@
         area('board', 'Optional board members') +
         options('hebDate', 'Include Hebrew expiration date', ['Yes', 'No'])
       );
+    }
+    function footerDetails(p, extra = []) {
+      const line = values => values.map(v => v.trim()).filter(Boolean).map(esc).join(' &nbsp;·&nbsp; ');
+      return [line([p.contact, ...extra]), line([p.footerAddress]),
+        line([p.footerEmail, p.footerWebsite])].filter(Boolean).join('<br>');
     }
     function poster() {
       const p = a(),
@@ -1099,10 +1107,7 @@
         '</div>' +
         (z.board ? '<small class=board>' + esc(z.board) + '</small>' : '') +
         '<small class=contact>' +
-        esc(p.contact) +
-        (v.id.trim() ? ' &nbsp; • &nbsp; ' + esc(v.id) : '') +
-        ' &nbsp; • &nbsp; Issue date ' +
-        date(v.from) +
+        footerDetails(p, [v.id, 'Issue date ' + date(v.from)]) +
         '</small></div></div></div>';
       const box = el.querySelector('.inside');
       layout(box);
@@ -1522,7 +1527,7 @@
       let node;
       const nodes = [];
       while ((node = walker.nextNode()))
-        if (!node.parentElement.closest('.draft,.validity,.foot b,.states,.pg,.contact,td:nth-child(3)'))
+        if (!node.parentElement.closest('.draft,.validity,.foot,.states,.pg,.contact,td:nth-child(3)'))
           nodes.push(node);
       for (const n of nodes) {
         let str = n.data;
@@ -2009,6 +2014,9 @@
                   ['notice', 'Certification wording'],
                 ]),
             ['contact', 'Footer contact'],
+            ['footerAddress', 'Agency address (optional)'],
+            ['footerEmail', 'Agency email (optional)', 'email'],
+            ['footerWebsite', 'Agency website (optional)'],
           ]) +
           '<label>Color<select data-key="theme">' +
           Object.keys(palette)
@@ -2157,7 +2165,7 @@
           '</div><div class="center notice">' +
           esc(p.notice) +
           '</div><table><thead><tr><th style="width:13%">Item code</th><th style="width:31%">Product</th><th style="width:14%">Status</th><th style="width:26%">Requirement</th><th>Product ID</th></tr></thead><tbody></tbody></table><div class=foot><span>' +
-          esc(p.contact) +
+          footerDetails(p) +
           '</span><b>Unsigned draft • No certification issued</b><span class=pg></span></div></div></div>';
         body = el.querySelector('tbody');
         box = el.querySelector('.paper');
@@ -2352,6 +2360,8 @@
         }
         p.name = context.name;
         p.code = context.code;
+        // Before footer fields were added, profiles only included contact.
+        for (const key of ['footerAddress', 'footerEmail', 'footerWebsite']) p[key] ??= '';
         delete v.localProfile;
         const valid = (o, keys) => keys.every((k) => typeof o[k] === 'string');
         if (
