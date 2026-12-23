@@ -862,6 +862,58 @@
       .place-heading h2 { font-size: clamp(20px, 6vw, 24px); }
     }
     @media print { .places[open] { display: none; } }
+    .poster.wide { width: 1056px; height: 816px; padding: 10px; }
+    .wide .frame { padding: 0; }
+    .wide .inside {
+      position: relative; border: none; padding: 26px 0 20px 254px;
+      color: var(--ink); font: 16px/1.3 Georgia, serif;
+    }
+    .wide .inside > :not(.identity,.validity,.rail) { margin-inline: 34px; }
+    .wide .identity {
+      position: absolute; inset: 0 auto 0 0; width: 254px; padding: 32px 20px;
+      background: var(--a); color: white; display: flex; flex-direction: column;
+      align-items: center; gap: 22px; justify-content: space-between;
+    }
+    .identity > * { flex: none; max-width: 100%; }
+    .identity .iss { font: bold 28px/1.18 Georgia, serif; text-wrap: balance; }
+    .identity .iss::after {
+      content: ''; display: block; height: 1px; width: 66px;
+      margin: 25px auto 0; background: currentColor;
+    }
+    .identity .seal, .identity > img {
+      width: 164px; height: 164px; padding: 12px; margin: 0;
+      background: white; color: var(--a); font-size: 42px;
+    }
+    .identity > img { height: 208px; border-radius: 12px; }
+    .identity .seal small { font-size: 32px; }
+    .identity .contact { color: inherit; font: 15px/1.6 Arial, sans-serif; }
+    .wide .bilingual { margin: 8px 0; color: var(--a); font-size: 34px; }
+    .wide .inside > .eyebrow { letter-spacing: 4px; color: var(--a); font: bold 17px/1.5 Georgia, serif; }
+    .wide .venue { margin: 32px 0 8px; font: bold 52px/1.06 Georgia, serif; text-wrap: balance; }
+    .wide .states { margin: 26px 0 20px; }
+    .wide .states b, .wide .states.solo b {
+      border: none; border-radius: 0; padding: 6px; font: italic bold 30px/1.12 Georgia, serif;
+    }
+    .wide .states.solo b { font-size: 38px; }
+    .wide .validity {
+      background: var(--a); color: white; border: 0;
+      margin: 0; padding: 14px 18px; font: bold 26px/1.25 Georgia, serif;
+    }
+    .wide .validity small { font: bold 13px/1.6 Arial, sans-serif; }
+    .wide .validity bdi { display: block; font-size: .8em; }
+    .wide .scope { margin-block: 14px; font: 19px/1.3 Georgia, serif; text-wrap: balance; }
+    .wide .signs { margin-block: 0 10px; padding-top: 48px; color: var(--a); }
+    .wide .board { font: 14px/1.3 Arial, sans-serif; }
+    .wide .inside.compact { padding-block: 12px; }
+    .wide .compact .venue { font-size: 39px; margin-block: 12px 4px; }
+    .wide .compact .states { margin-block: 10px; }
+    .wide .compact .scope { margin-block: 8px; font-size: 16px; }
+    .wide .compact .validity { padding-block: 8px; font-size: 22px; }
+    .wide .compact .identity { padding-block: 16px; gap: 12px; }
+    .wide .compact .identity > img { height: 140px; }
+    .wide .identity .rail.left { position: static; width: 100%; }
+    .wide .identity .rail img { max-width: 100%; }
+    @media print { .poster.wide { transform: none !important; } }
     .format-bar { display: flex; gap: 8px; margin-top: 14px; }
     .format-bar button { flex: 1; padding: 8px; font-size: 13px; color: var(--gold-ink); }
     #formats { background: var(--gold-wash); }
@@ -904,6 +956,7 @@
       <label
         >Certificate type<select id="kind">
           <option value="Display">Display • portrait</option>
+          <option value="Landscape">Display • landscape sidebar</option>
           <option value="Product">Product list • landscape</option>
         </select></label
       >
@@ -967,6 +1020,7 @@
       esc = (x) => String(x).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
     const palette = {
       Atlantic: ['#164978', '#e9f2fa'],
+      Crimson: ['#9a2933', '#f8eff9'],
       Forest: ['#155949', '#e7f4ef'],
       Plum: ['#603663', '#f8eff9'],
       Ink: ['#30241b', '#f2ece3'],
@@ -1010,6 +1064,8 @@
     initial.contact = context.phone;
     const workspace = { profile: initial, docs: [display()] };
     const portrait = () => d().mode === 'Display';
+    const wide = () => portrait() && d().display.layout === 'Sidebar';
+    const vertical = () => portrait() && !wide();
     function options(key, label, values) {
       return (
         '<label>' +
@@ -1039,7 +1095,7 @@
     function displayForm() {
       const z = d().display;
       return (
-        options('layout', 'Display style', ['Executive', 'Classic', 'Minimal']) +
+        options('layout', 'Display style', ['Executive', 'Classic', 'Minimal', 'Sidebar']) +
         fields(z, [
           ['status', 'Kosher status • separate with commas'],
           ['standards', 'Standards'],
@@ -1074,7 +1130,7 @@
         .filter(Boolean);
       const deps = z.departments.split('\n').filter((s) => s.trim());
       const validDate = date(v.to) !== '—';
-      let heb = '';
+      let heb = '', hebStart = '';
       if (z.hebDate === 'Yes' && validDate) {
         try {
           let fmt = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
@@ -1083,7 +1139,10 @@
             month: 'long',
             year: 'numeric',
           });
-          if (fmt.resolvedOptions().calendar === 'hebrew') heb = fmt.format(new Date(v.to + 'T12:00:00Z'));
+          if (fmt.resolvedOptions().calendar === 'hebrew') {
+            heb = fmt.format(new Date(v.to + 'T12:00:00Z'));
+            if (wide() && date(v.from) !== '—') hebStart = fmt.format(new Date(v.from + 'T12:00:00Z'));
+          }
         } catch {}
       }
       const today = new Date();
@@ -1103,7 +1162,7 @@
       root.append(el);
       el.innerHTML =
         '<div class="poster ' +
-        (z.layout === 'Minimal' ? 'clean' : z.layout === 'Classic' ? 'classic' : '') +
+        (wide() ? 'wide' : z.layout === 'Minimal' ? 'clean' : z.layout === 'Classic' ? 'classic' : '') +
         '" style="--a:' +
         color +
         ';--wash:' +
@@ -1147,10 +1206,10 @@
         (z.restriction ? '<div class=alert>' + esc(wording(z.restriction)) + '</div>' : '') +
         '</div>' +
         '<div class=validity><small>' +
-        (expired ? 'EXPIRED' : 'VALID THROUGH') +
+        (expired ? 'EXPIRED' : wide() ? 'VALID' : 'VALID THROUGH') +
         '<span class="draftOnly"> • DRAFT ONLY</span></small>' +
-        date(v.to) +
-        (heb ? ' &nbsp;·&nbsp; <bdi dir=rtl>' + esc(heb) + '</bdi>' : '') +
+        (wide() ? date(v.from) + ' – ' : '') + date(v.to) +
+        (heb ? (wide() ? '<bdi dir=rtl>' : ' &nbsp;·&nbsp; <bdi dir=rtl>') + esc(hebStart ? hebStart + ' – ' + heb : heb) + '</bdi>' : '') +
         '</div>' +
         '<div class=signs>' +
         [z.sign1, z.sign2]
@@ -1160,14 +1219,26 @@
         '</div>' +
         (z.board ? '<small class=board>' + esc(z.board) + '</small>' : '') +
         '<small class=contact>' +
-        footerDetails(p, [v.id, 'Issue date ' + date(v.from)]) +
+        (wide() ? [p.contact,p.footerAddress,p.footerEmail,p.footerWebsite,v.id].filter(Boolean).map(esc).join('<br>') : footerDetails(p, [v.id, 'Issue date ' + date(v.from)])) +
         '</small></div></div></div>';
       const box = el.querySelector('.inside');
+      if (wide()) box.querySelector('.states').after(box.querySelector('.validity'));
       layout(box);
+      if (wide()) {
+        const identity = document.createElement('div');
+        identity.className = 'identity';
+        for (const selector of ['.iss', ':scope > img, :scope > .seal', '.rail.left', '.contact']) {
+          const part = box.querySelector(selector);
+          if (part) identity.append(part);
+        }
+        box.style.removeProperty('padding-left');
+        box.append(identity);
+      }
       markWords(box);
       const exceeds = () =>
         box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1 ||
-        Array.from(box.querySelectorAll('.artwork')).some(el => el.scrollWidth > el.clientWidth + 1);
+        Array.from(box.querySelectorAll('.artwork,.identity')).some(el =>
+          el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
       if (exceeds()) box.classList.add('compact');
       const err = exceeds()
         ? 'Content exceeds one page. Shorten the text before printing.'
@@ -1965,7 +2036,8 @@
     }
     function selectedFormat() {
       const entry = formatsByDraft.get(d());
-      return entry?.format.mode === currentMode() ? entry : null;
+      return entry?.format.mode === currentMode() &&
+        (entry.format.display?.layout === 'Sidebar') === wide() ? entry : null;
     }
     function formatStatus() {
       const entry = selectedFormat(), box = $('formatState');
@@ -1983,6 +2055,7 @@
       if (keepDetails) {
         for (const key of ['holder','site','id','from','to','products']) next[key] = structuredClone(d()[key]);
       }
+      if (wide()) next.display.layout = 'Sidebar';
       if (entry) {
         const t = structuredClone(entry.format);
         next.localProfile = {...t.profile, name:context.name, code:context.code};
@@ -2199,15 +2272,18 @@
       page = 0;
       selectors();
       imagePanel();
-      $('kind').value = portrait() ? 'Display' : 'Product';
+      $('kind').value = wide() ? 'Landscape' : currentMode();
       $('kind').onchange = (e) => {
-        d().mode = e.target.value;
+        const type = e.target.value;
+        d().mode = type === 'Product' ? 'Product' : 'Display';
         if (!d().display) d().display = { ...defaults };
+        if (type === 'Landscape') d().display.layout = 'Sidebar';
+        else if (type === 'Display' && wide()) d().display.layout = defaults.layout;
         draw(0);
       };
-      document.body.classList.toggle('portrait', portrait());
+      document.body.classList.toggle('portrait', vertical());
       $('paperSize').textContent =
-        '@page{size:letter ' + (portrait() ? 'portrait' : 'landscape') + ';margin:0}';
+        '@page{size:letter ' + (vertical() ? 'portrait' : 'landscape') + ';margin:0}';
       $('tabs').innerHTML = ['Details', 'Brand', portrait() ? 'Scope' : 'Products', 'Design']
         .map((s, i) => '<button class="' + (i === n ? 'on' : '') + '">' + s + '</button>')
         .join('');
@@ -2329,6 +2405,7 @@
                     ? d().display
                     : d();
             o[i.dataset.key] = i.value;
+            if (i.dataset.key === 'layout') return draw(tab);
             if (item) item.querySelector('summary').textContent = o.name || 'New product';
             if (['holder', 'name'].includes(i.dataset.key) && !item) selectors();
             render();
@@ -2442,12 +2519,12 @@
       fit();
     }
     function fit() {
-      const w = Math.min($('preview').clientWidth, portrait() ? 690 : 1056),
-        s = w / (portrait() ? 816 : 1056),
+      const w = Math.min($('preview').clientWidth, vertical() ? 690 : 1056),
+        s = w / (vertical() ? 816 : 1056),
         all = $('pages').children;
       Array.from(all).forEach((el, i) => {
         el.style.width = w + 'px';
-        el.style.height = (portrait() ? 1056 : 816) * s + 'px';
+        el.style.height = (vertical() ? 1056 : 816) * s + 'px';
         el.firstChild.style.transform = 'scale(' + s + ')';
         el.style.display = i === page ? 'block' : 'none';
       });
@@ -2487,6 +2564,7 @@
     // One US Letter page. The only binary stream is a browser-encoded JPEG.
     // Keep offsets in bytes and never interpolate user text into PDF syntax.
     function displayPdf(jpeg, width, height) {
+      const [pw, ph] = [width / 4, height / 4];
       const chunks = [], offsets = [];
       let size = 0;
       function add(bytes) {
@@ -2500,8 +2578,8 @@
       add('%PDF-1.4\n');
       object('<< /Type /Catalog /Pages 2 0 R >>');
       object('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-      object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Image 5 0 R >> >> /Contents 4 0 R >>');
-      const ops = 'q 612 0 0 792 0 0 cm /Image Do Q\n';
+      object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Image 5 0 R >> >> /Contents 4 0 R >>');
+      const ops = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Image Do Q\n';
       object('<< /Length ' + ops.length + ' >>\nstream\n' + ops + 'endstream');
       offsets.push(size);
       add('5 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + width + ' /Height ' + height +
@@ -2521,14 +2599,15 @@
       const style = document.createElement('style');
       style.textContent = document.querySelector('style').textContent;
       copy.prepend(style);
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2448" height="3168" viewBox="0 0 816 1056">' +
-        '<foreignObject width="816" height="1056">' + new XMLSerializer().serializeToString(copy) + '</foreignObject></svg>';
+      const [w,h] = copy.classList.contains('wide') ? [1056,816] : [816,1056];
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w*3}" height="${h*3}" viewBox="0 0 ${w} ${h}">` +
+        `<foreignObject width="${w}" height="${h}">` + new XMLSerializer().serializeToString(copy) + '</foreignObject></svg>';
       const img = new Image();
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
       await img.decode();
       const canvas = document.createElement('canvas');
-      canvas.width = 2448;
-      canvas.height = 3168;
+      canvas.width = w * 3;
+      canvas.height = h * 3;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0);
       if (!ctx.getImageData(30, 30, 1, 1).data[3]) throw Error('Empty render');
@@ -2571,7 +2650,7 @@
         copy.remove();
         copy.style.visibility = '';
         const image = await renderDisplay(copy, true);
-        if (original.isConnected) parent.postMessage({kind: 'certificate-sign', title: d().holder, image, slots}, new URL(document.baseURI).origin);
+        if (original.isConnected) parent.postMessage({kind: 'certificate-sign', title: d().holder, image, slots, landscape: copy.classList.contains('wide')}, new URL(document.baseURI).origin);
       } catch {
         alert('Could not prepare this copy. Try smaller images.');
       } finally {
@@ -2598,7 +2677,7 @@
         if (handCopy) {
           copy.querySelectorAll('.draft,.draftOnly').forEach(el => el.remove());
           // Reserve the space released by the draft heading for physical signatures.
-          copy.querySelector('.signs').style.paddingTop = original.querySelector('.draft').offsetHeight + 'px';
+          copy.querySelector('.signs').style.paddingTop = wide() ? '48px' : original.querySelector('.draft').offsetHeight + 'px';
         }
         const pdf = await renderDisplay(copy);
         if (original.isConnected) download(pdf, name + (handCopy ? '-for-signature.pdf' : '-draft.pdf'));

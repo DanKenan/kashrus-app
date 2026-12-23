@@ -20,6 +20,7 @@ type Packet = Owner & {
   created: number;
   until: number;
   title: string;
+  landscape?: boolean;
   image: string;
   slots: Slot[];
 };
@@ -32,15 +33,15 @@ function label(s: unknown) {
   if (typeof s !== 'string' || !s.trim() || s.length > 180) return fail();
   return s.trim();
 }
-function line(v: any): Slot {
+function line(v: any, landscape: boolean): Slot {
   if (
     !v ||
     ![v.x, v.y, v.width].every(Number.isFinite) ||
     v.x < 0 ||
     v.width < 80 ||
-    v.x + v.width > 816 ||
+    v.x + v.width > (landscape ? 1056 : 816) ||
     v.y < 48 ||
-    v.y > 1056
+    v.y > (landscape ? 816 : 1056)
   )
     return fail();
   return { name: label(v.name), x: v.x, y: v.y, width: v.width };
@@ -87,10 +88,11 @@ function summary(id: string, p: Packet) {
 function signedPage(p: Packet) {
   if (!p.slots.length || p.slots.some((s) => !s.ink)) return fail(409);
   const jpeg = Buffer.from(p.image, 'base64'),
-    width = 2448,
-    height = 3168;
+    width = p.landscape ? 3168 : 2448,
+    height = p.landscape ? 2448 : 3168;
+  const [pw, ph] = [width / 4, height / 4];
   const lines = [
-    'q 612 0 0 792 0 0 cm /Image Do Q',
+    'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Image Do Q',
     '0.05 0.16 0.31 RG 1 J 1 j 1.15 w',
   ];
   for (const s of p.slots) {
@@ -111,7 +113,7 @@ function signedPage(p: Packet) {
         lines.push(
           (x * 0.75).toFixed(2) +
             ' ' +
-            ((1056 - y) * 0.75).toFixed(2) +
+            ((height / 3 - y) * 0.75).toFixed(2) +
             (i ? ' l' : ' m'),
         );
       }
@@ -134,7 +136,7 @@ function signedPage(p: Packet) {
   object('<< /Type /Catalog /Pages 2 0 R >>');
   object('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
   object(
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Image 5 0 R >> >> /Contents 4 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Image 5 0 R >> >> /Contents 4 0 R >>',
   );
   object('<< /Length ' + ops.length + ' >>\nstream\n' + ops + 'endstream');
   offsets.push(size);
@@ -181,6 +183,7 @@ export function installSigning(app: Express, cfg: Config) {
         const { action, id, slot, secret, code, ink } = req.body || {};
         if (caller && action === 'create') {
           const { image, slots, title } = req.body;
+          const landscape = req.body.landscape === true;
           if (
             typeof image !== 'string' ||
             image.length > 850000 ||
@@ -204,7 +207,8 @@ export function installSigning(app: Express, cfg: Config) {
               host,
               title: label(title),
               image,
-              slots: slots.map(line),
+              landscape,
+              slots: slots.map((s) => line(s, landscape)),
               created,
               until: created + 7 * day,
             };

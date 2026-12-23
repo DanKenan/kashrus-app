@@ -91,7 +91,18 @@ try {
   assert.ok(view.slots.every((s) => s.signedAt && !s.ink && !s.proof));
   const pdf = await send({ id, action: 'pdf' });
   assert.equal(pdf.headers.get('content-type'), 'application/pdf');
-  assert.equal((await pdf.text()).slice(0, 4), '%PDF');
+  assert.match(await pdf.text(), /^%PDF[\s\S]*MediaBox \[0 0 612 792\]/);
+  const wide = {
+    action: 'create', title: 'Landscape', landscape: true, image,
+    slots: [{ name: 'Right signer', x: 710, y: 720, width: 300 }],
+  };
+  await check({ ...wide, landscape: false }, 400);
+  await check({ ...wide, slots: [{ ...wide.slots[0], y: 820 }] }, 400);
+  const page = await (await send(wide)).json();
+  await check({ action: 'accept', slot: 0, id: page.id, consent: true, ink }, 200);
+  const landscape = await (await send({ id: page.id, action: 'pdf' })).text();
+  assert.match(landscape, /MediaBox \[0 0 792 612\]/);
+  assert.match(landscape, /Width 3168 \/Height 2448/);
   owner = 'different';
   await check({ id, action: 'pdf' }, 403);
   owner = 'owner';
