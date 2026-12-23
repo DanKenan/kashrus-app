@@ -862,6 +862,26 @@
       .place-heading h2 { font-size: clamp(20px, 6vw, 24px); }
     }
     @media print { .places[open] { display: none; } }
+    .format-bar { display: flex; gap: 8px; margin-top: 14px; }
+    .format-bar button { flex: 1; padding: 8px; font-size: 13px; color: var(--gold-ink); }
+    #formats { background: var(--gold-wash); }
+    #library {
+      width: min(440px, 96vw); max-width: 100%; max-height: 92dvh;
+      padding: 20px; border-radius: 16px; border: 1px solid var(--line);
+      color: var(--ink); background: var(--surface);
+      font-family: 'DM Sans', system-ui, sans-serif;
+    }
+    #library::backdrop { background: color-mix(in srgb, var(--ink) 44%, transparent); }
+    #library fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+    #library input:not([type=checkbox]), #library select { font-size: 16px; }
+    #formatControls button { margin-top: 12px; width: 100%; }
+    #library button:disabled { opacity: .55; cursor: default; }
+    #formatError, #formatState { color: var(--gold-ink); overflow-wrap: anywhere; font-size: 13px; }
+    #formatState:not(:empty) { margin-top: 10px; }
+    #formatState button { margin-top: 6px; width: 100%; }
+    #closeFormat { font-size: 20px; }
+    #formatError:empty { display: none; }
+    @media print { #library { display: none; } }
   </style
   ><style id="paperSize"></style>
   <header>
@@ -887,6 +907,37 @@
           <option value="Product">Product list • landscape</option>
         </select></label
       >
+    <div class="format-bar">
+      <button id="formats" aria-haspopup="dialog">Templates</button>
+      <button id="saveFormat" aria-haspopup="dialog">Save as template</button>
+    </div>
+    <div id="formatState" role="status"></div>
+    <dialog id="library" aria-labelledby="formatTitle">
+      <div class="place-heading">
+        <div><small id="formatKind"></small><h2 id="formatTitle">Templates</h2></div>
+        <button id="closeFormat" aria-label="Close">×</button>
+      </div>
+      <fieldset id="formatControls">
+        <div id="savePanel">
+          <label>Template name<input id="formatName" maxlength="80" autocomplete="off"></label>
+          <p>Includes design, headings, logo, footer, images and custom text. Check artwork and wording for company-specific details before saving.</p>
+          <div id="scopeOption">
+            <label class="toggle"><input type="checkbox" id="includeScope">Include kosher status, standards, scope and restrictions</label>
+          </div>
+          <p>Use <b>{establishment}</b> in wording or custom text to insert the selected name automatically.</p>
+          <small>Excludes establishment fields, dates, certificate ID, products and collected signatures.</small>
+          <button id="storeFormat" class="primary">Save template</button>
+        </div>
+        <div id="usePanel">
+          <label>Saved templates<select id="formatList"></select></label>
+          <p id="formatInfo"></p>
+          <button id="newFormat" class="primary">Start new draft</button>
+          <button id="applyFormat">Apply to a copy of this draft</button>
+          <button id="removeFormat">Delete template</button>
+        </div>
+      </fieldset>
+      <p id="formatError" role="status"></p>
+    </dialog>
       <div class="actions">
         <button id="addPicture">＋ Add image</button><button hidden id="imageCount"></button>
       </div>
@@ -1079,7 +1130,7 @@
           .join('') +
         '</div>' +
         '<div class=scope>' +
-        (z.standards ? '<div class=standards>' + esc(z.standards) + '</div>' : '') +
+        (z.standards ? '<div class=standards>' + esc(wording(z.standards)) + '</div>' : '') +
         (deps.length
           ? '<div class=eyebrow>DEPARTMENTS UNDER SUPERVISION</div><div class=deptRows>' +
             deps
@@ -1092,8 +1143,8 @@
               .join('') +
             '</div>'
           : '') +
-        (z.coverage ? '<div class=cover>' + esc(z.coverage) + '</div>' : '') +
-        (z.restriction ? '<div class=alert>' + esc(z.restriction) + '</div>' : '') +
+        (z.coverage ? '<div class=cover>' + esc(wording(z.coverage)) + '</div>' : '') +
+        (z.restriction ? '<div class=alert>' + esc(wording(z.restriction)) + '</div>' : '') +
         '</div>' +
         '<div class=validity><small>' +
         (expired ? 'EXPIRED' : 'VALID THROUGH') +
@@ -1504,7 +1555,7 @@
           el = document.createElement('div');
         if (imageIndex >= 0) drawPicture(el, b, imageIndex);
         else {
-          el.textContent = b.text;
+          el.textContent = wording(b.text);
           el.className = 'note';
           el.dir = 'auto';
           paint(el, 'block' + i);
@@ -1868,23 +1919,184 @@
         '">＋</button></div>'
       );
     }
+    const library = $('library');
+    const formatsByDraft = new WeakMap();
+    const currentMode = () => portrait() ? 'Display' : 'Product';
+    const scopeKeys = ['status','standards','coverage','departments','restriction'];
+    function wording(text) {
+      return text.replaceAll('{establishment}', () => d().holder.trim() || '{establishment}');
+    }
+    function formatRequest(action, params = {}) {
+      return new Promise((resolve, reject) => {
+        const {port1, port2} = new MessageChannel();
+        const timer = setTimeout(() => {
+          port1.close();
+          reject(Error('No response. Reopen Templates to check before retrying.'));
+        }, 45000);
+        port1.onmessage = ({data}) => {
+          port1.close();
+          clearTimeout(timer);
+          if (data.error) reject(Error(data.error));
+          else resolve(data);
+        };
+        parent.postMessage({kind:'certificate-template', action, mode:currentMode(), ...params},
+          new URL(document.baseURI).origin, [port2]);
+      });
+    }
+    function captureFormat() {
+      const includeScope = portrait() && $('includeScope').checked;
+      const {name,code,...profile} = a();
+      const format = {mode:currentMode(), profile, includeScope, design:{images:[], ...design()}};
+      if (portrait()) {
+        format.display = {...d().display};
+        if (!includeScope) for (const key of scopeKeys) delete format.display[key];
+      }
+      return structuredClone(format);
+    }
+    function validateFormat(t) {
+      const profile = {...t.profile, name:context.name, code:context.code};
+      if (t.mode !== currentMode() || !t.design || !Object.keys(agency()).every(k => typeof profile[k] === 'string') ||
+          !Object.hasOwn(palette,profile.theme) ||
+          (profile.logo && !/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(profile.logo)) ||
+          (portrait() && !Object.keys(defaults).every(k =>
+            (!t.includeScope && scopeKeys.includes(k)) || typeof t.display?.[k] === 'string')))
+        throw Error('This template cannot be opened.');
+      checkDesign(t.design);
+    }
+    function selectedFormat() {
+      const entry = formatsByDraft.get(d());
+      return entry?.format.mode === currentMode() ? entry : null;
+    }
+    function formatStatus() {
+      const entry = selectedFormat(), box = $('formatState');
+      box.replaceChildren();
+      if (!entry) return;
+      box.textContent = 'Using ' + entry.name + ' for new drafts.' +
+        (entry.format.includeScope ? ' Review the saved scope before signing.' : '');
+      const stop = document.createElement('button');
+      stop.textContent = 'Stop using for new drafts';
+      stop.onclick = () => { formatsByDraft.delete(d()); formatStatus(); };
+      box.append(stop);
+    }
+    function startDraft(holder = '', site = '', entry = selectedFormat(), keepDetails = false) {
+      const next = portrait() ? display(holder, site) : cert(holder, site);
+      if (keepDetails) {
+        for (const key of ['holder','site','id','from','to','products']) next[key] = structuredClone(d()[key]);
+      }
+      if (entry) {
+        const t = structuredClone(entry.format);
+        next.localProfile = {...t.profile, name:context.name, code:context.code};
+        next[portrait() ? 'portraitStyle' : 'listStyle'] = t.design;
+        if (portrait()) {
+          Object.assign(next.display, t.display);
+          if (keepDetails && !t.includeScope) for (const key of scopeKeys) next.display[key] = d().display[key];
+        }
+        formatsByDraft.set(next, entry);
+      } else next.localProfile = {...a()};
+      di = workspace.docs.push(next) - 1;
+      draw(0);
+    }
+    let templates = [];
+    function selectedItem() { return templates[$('formatList').selectedIndex]; }
+    function showOptions() {
+      const entry = selectedItem();
+      $('formatInfo').textContent = !entry ? 'No templates for this type yet. Choose Save as template to create one.' :
+        (entry.includeScope ? 'Includes scope and status. Review them before signing. ' : '') +
+        'Apply to a copy keeps your establishment, dates, ID and products. Your original stays unchanged.';
+      for (const id of ['newFormat','applyFormat','removeFormat']) $(id).disabled = !entry;
+      $('formatList').disabled = !entry;
+    }
+    function refreshList() {
+      $('formatList').replaceChildren(...templates.map(t => new Option(t.name,t.version)));
+      showOptions();
+    }
+    let working = false;
+    async function manage(job) {
+      if (working) return;
+      working = true;
+      $('formatControls').disabled = true;
+      $('closeFormat').disabled = true;
+      $('formatError').textContent = 'Working…';
+      try {
+        await job();
+        $('formatError').textContent = '';
+      } catch(e) { $('formatError').textContent = e.message; }
+      finally {
+        working = false;
+        $('formatControls').disabled = false;
+        $('closeFormat').disabled = false;
+      }
+    }
+    function openLibrary(save) {
+      $('savePanel').hidden = !save;
+      $('usePanel').hidden = save;
+      $('formatTitle').textContent = save ? 'Save as template' : 'Templates';
+      $('formatKind').textContent = portrait() ? 'Agency · Display' : 'Agency · Product list';
+      $('scopeOption').hidden = !portrait();
+      $('includeScope').checked = !!selectedFormat()?.format.includeScope;
+      $('formatName').value = selectedFormat()?.name || '';
+      templates = [];
+      refreshList();
+      library.showModal();
+      manage(async () => {
+        templates = (await formatRequest('list')).items;
+        refreshList();
+      });
+    }
+    $('saveFormat').onclick = () => openLibrary(true);
+    $('formats').onclick = () => openLibrary(false);
+    $('closeFormat').onclick = () => library.close();
+    library.oncancel = e => { if (working) e.preventDefault(); };
+    $('formatList').onchange = showOptions;
+    $('storeFormat').onclick = () => manage(async () => {
+      const name = $('formatName').value.trim();
+      if (!name) throw Error('Enter a template name.');
+      const normalized = value => value.normalize('NFKC').toLowerCase();
+      const old = templates.find(t => normalized(t.name) === normalized(name));
+      if (old && !confirm('Replace “' + old.name + '” for this agency? Existing drafts will stay unchanged.')) return;
+      const format = captureFormat();
+      validateFormat(format);
+      await formatRequest('save',{name,version:old?.version ?? null,format});
+      formatsByDraft.set(d(),{name,format});
+      formatStatus();
+      library.close();
+    });
+    function useFormat(keep) {
+      return manage(async () => {
+        const {name,version} = selectedItem();
+        const {format} = await formatRequest('load',{name,version});
+        validateFormat(format);
+        startDraft('','',{name,format},keep);
+        library.close();
+      });
+    }
+    $('applyFormat').onclick = () => useFormat(true);
+    $('newFormat').onclick = () => useFormat(false);
+    $('removeFormat').onclick = () => manage(async () => {
+      const {name,version} = selectedItem();
+      if (!confirm('Delete “' + name + '” for this agency? Existing drafts will stay unchanged.')) return;
+      await formatRequest('delete',{name,version});
+      templates = templates.filter(t => t.version !== version);
+      for (const doc of workspace.docs) {
+        const entry = formatsByDraft.get(doc);
+        if (entry?.name === name && entry.format.mode === currentMode()) formatsByDraft.delete(doc);
+      }
+      refreshList();
+      formatStatus();
+    });
     function selectors() {
+      formatStatus();
       $('choose').innerHTML = pick(
         'doc',
         'Local drafts',
-        workspace.docs.map((c) => c.holder),
+        workspace.docs.map((c, i) => (c.holder || "Untitled") + " · " + (i + 1)),
         di,
       );
       $('doc').onchange = (e) => {
         di = +e.target.value;
         draw(0);
       };
-      $('adddoc').onclick = () => {
-        const next = portrait() ? display() : cert();
-        next.localProfile = { ...a() };
-        di = workspace.docs.push(next) - 1;
-        draw(0);
-      };
+      $('adddoc').onclick = () => startDraft();
     }
     function venuePicker() {
       if (context.warnings.length) {
@@ -1945,10 +2157,7 @@
               (v.address ? '<small dir="auto">' + esc(v.address) + '</small>' : '') + '</span>' + icon('next');
             row.onclick = () => {
               dialog.close();
-              const next = portrait() ? display(v.name, v.address) : cert(v.name, v.address);
-              next.localProfile = { ...a() };
-              di = workspace.docs.push(next) - 1;
-              draw(0);
+              startDraft(v.name, v.address);
               $('form').querySelector('[data-key="holder"]')?.focus({ preventScroll: true });
             };
             list.append(row);
@@ -2178,7 +2387,7 @@
           ' products</div></div><div class=center>' +
           esc(v.site) +
           '</div><div class="center notice">' +
-          esc(p.notice) +
+          esc(wording(p.notice)) +
           '</div><table><thead><tr><th style="width:13%">Item code</th><th style="width:31%">Product</th><th style="width:14%">Status</th><th style="width:26%">Requirement</th><th>Product ID</th></tr></thead><tbody></tbody></table><div class=foot><span>' +
           footerDetails(p) +
           '</span><b>Unsigned draft • No certification issued</b><span class=pg></span></div></div></div>';
