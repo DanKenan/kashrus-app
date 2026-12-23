@@ -83,6 +83,7 @@ try {
   await check({ ...sign, consent: false }, 400, true);
   await check({ ...sign, ink: [[0, 1, 601, 90]] }, 400, true);
   await check(sign, 200, true);
+  assert.deepEqual(data.get(id).slots[0].ink, ink.map(points => ({points})));
   await check(sign, 409, true);
   await check({ id, action: 'pdf' }, 409);
   await check({ action: 'accept', slot: 1, id, consent: true, ink }, 200);
