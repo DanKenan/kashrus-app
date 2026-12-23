@@ -77,7 +77,7 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
       if (typeof image !== 'string' || !image.startsWith('/9j/') || image.length > 850000 ||
           typeof title !== 'string' || !Array.isArray(slots) || !slots.length || slots.length > 2 ||
           slots.some(s => !s || typeof s.name !== 'string')) return;
-      setSigning({ image, title, slots });
+      setSigning({ image, title, slots, landscape: event.data.landscape === true });
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);

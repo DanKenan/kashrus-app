@@ -7,7 +7,7 @@ type Slot = {
   method?: string;
   expires?: number;
 };
-type Copy = { title: string; image: string; slots: Slot[] };
+type Copy = { landscape?: boolean; title: string; image: string; slots: Slot[] };
 type Packet = Copy & { id: string; created: number; until: number };
 type Ink = number[][];
 const button =
