@@ -880,11 +880,11 @@
       content: ''; display: block; height: 1px; width: 66px;
       margin: 25px auto 0; background: currentColor;
     }
-    .identity .seal, .identity > img {
+    .identity .seal {
       width: 164px; height: 164px; padding: 12px; margin: 0;
       background: white; color: var(--a); font-size: 42px;
     }
-    .identity > img { height: 208px; border-radius: 12px; }
+    .identity > img { width: 164px; height: 164px; margin: 0; }
     .identity .seal small { font-size: 32px; }
     .identity .contact { color: inherit; font: 15px/1.6 Arial, sans-serif; }
     .wide .bilingual { margin: 8px 0; color: var(--a); font-size: 34px; }
@@ -1580,10 +1580,75 @@
       if (node.classList.contains('seal')) node.style.fontSize = Math.min(w,h)*.24+'px';
       else node.style.objectFit = rect.stretch ? 'fill' : 'contain';
     }
+    // Keep the original upload in drafts and templates. Only the rendered copy is masked.
+    function sealImage(image, force) {
+      const size = Math.min(1600, Math.max(image.naturalWidth, image.naturalHeight));
+      if (!force && (image.naturalWidth !== image.naturalHeight || size < 48)) return image.src;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const half = size / 2;
+      const scale = size / Math.min(image.naturalWidth, image.naturalHeight);
+      const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+      ctx.drawImage(image, half-w/2, half-h/2, w, h);
+      const rgba = ctx.getImageData(0,0,size,size).data;
+      // A round seal has a continuous rim and a plain white exterior. Reject marks
+      // outside the rim so square artwork and existing transparency stay intact.
+      let inner = half, outer = 0, white = true;
+      for (let y=0; white && y<size; y++) for (let x=0; x<size; x++) {
+        const i = 4*(y*size+x);
+        if (rgba[i+3] < 250) { white = false; break; }
+        if (Math.min(rgba[i],rgba[i+1],rgba[i+2]) < 240)
+          outer = Math.max(outer, (x+.5-half)**2 + (y+.5-half)**2);
+      }
+      outer = Math.sqrt(outer);
+      if (white && outer >= half*.65 && outer < half) {
+        for (let j=0; j<64; j++) {
+          const angle = j*Math.PI/32;
+          let r = Math.ceil(outer);
+          for (; r>0; r--) {
+            const x = Math.floor(half+(r-.5)*Math.cos(angle));
+            const y = Math.floor(half+(r-.5)*Math.sin(angle));
+            const i = 4*(y*size+x);
+            if (Math.min(rgba[i],rgba[i+1],rgba[i+2]) < 160) break;
+          }
+          inner = Math.min(inner,r);
+        }
+      } else inner = 0;
+      const round = inner > 0 && outer-inner <= Math.max(2,size*.012);
+      if (!round && !force) return image.src;
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.beginPath();
+      ctx.arc(half,half,round ? Math.min(half,outer+1) : half,0,2*Math.PI);
+      ctx.fill();
+      return canvas.toDataURL('image/png');
+    }
+    let cachedSeal;
+    function prepareSeal(node) {
+      const treatment = getStyle('logo').shape;
+      if (treatment === 'original' || (!wide() && treatment !== 'circle')) return;
+      const src = node.src, force = treatment === 'circle';
+      if (!cachedSeal || cachedSeal.src !== src || cachedSeal.force !== force) {
+        const image = new Image();
+        image.src = src;
+        const result = image.decode().then(()=>sealImage(image,force)).catch(()=>src);
+        cachedSeal = {src,force,result};
+      }
+      node.logoReady = cachedSeal.result.then(url=>{
+        if (url !== src) node.src = url;
+      });
+    }
+    async function decodeArtwork(root) {
+      await Promise.all(Array.from(root.querySelectorAll('img'), async img=>{
+        await img.logoReady;
+        await img.decode();
+      }));
+    }
     function positionArt(box) {
       const sheet = box.closest('.poster,.sheet');
       const logo = box.querySelector('img[alt="Agency logo"]:not([data-move]), .seal');
       if (logo) logo.dataset.move = 'logo';
+      if (logo?.tagName === 'IMG') prepareSeal(logo);
       sheet.querySelectorAll('[data-move]').forEach(node => {
         const key = node.dataset.move;
         const free = key === 'logo' ? getStyle('logo').free : pictures()[+key].free;
@@ -1647,6 +1712,8 @@
       }
       function rebuild() {
         paper = sheet().cloneNode(true);
+        const logo = paper.querySelector('img[data-move="logo"]');
+        if (logo && logo.src === a().logo) prepareSeal(logo);
         paper.querySelectorAll('.target').forEach(el=>el.classList.remove('target'));
         stage.replaceChildren(paper,grip);
         view();
@@ -2628,7 +2695,15 @@
           Object.keys(palette)
             .map((k) => '<option ' + (k === a().theme ? 'selected' : '') + '>' + k + '</option>')
             .join('') +
-          '</select></label><label>Logo • PNG or JPEG<input type=file accept="image/png,image/jpeg" id=logo></label><button id=clear>Use initials</button>';
+          '</select></label>' +
+          '<label>Logo shape<select id="logoShape"><option value="auto">Auto • detect round sidebar seals</option>' +
+          '<option value="circle">Circle</option><option value="original">Original image</option></select></label>' +
+          '<label>Logo • PNG or JPEG<input type=file accept="image/png,image/jpeg" id=logo></label><button id=clear>Use initials</button>';
+        $('logoShape').value = getStyle('logo').shape || 'auto';
+        $('logoShape').onchange = e => {
+          design().styles.logo = {...getStyle('logo'),shape:e.target.value};
+          render();
+        };
         $('clear').onclick = () => {
           a().logo = '';
           render();
@@ -2850,7 +2925,7 @@
     window.onresize = fit;
     $('printBtn').onclick = async () => {
       try {
-        await Promise.all(Array.from($('pages').querySelectorAll('img')).map((im) => im.decode()));
+        await decodeArtwork($('pages'));
         if (!$('printBtn').disabled) window.print();
       } catch {
         alert('An image could not load. Replace or remove it before printing.');
@@ -2935,9 +3010,10 @@
       if (!original.querySelector('.signs > span') || original.querySelector('.validity small').textContent.includes('EXPIRED'))
         return alert('Check the expiration date and show the signature lines under Design.');
       $('eSign').disabled = true;
-      const copy = original.cloneNode(true);
+      let copy;
       try {
-        await Promise.all(Array.from(original.querySelectorAll('img'), img => img.decode()));
+        await decodeArtwork(original);
+        copy = original.cloneNode(true);
         if (!original.isConnected) return;
         copy.querySelectorAll('.draft,.draftOnly').forEach(el => el.remove());
         copy.style.transform = 'none';
@@ -2961,7 +3037,7 @@
       } catch {
         alert('Could not prepare this copy. Try smaller images.');
       } finally {
-        copy.remove();
+        copy?.remove();
         $('eSign').disabled = $('printBtn').disabled;
       }
     };
@@ -2978,7 +3054,7 @@
       }
       $('handCopy').disabled = $('downloadDisplay').disabled = true;
       try {
-        await Promise.all(Array.from(original.querySelectorAll('img'), img => img.decode()));
+        await decodeArtwork(original);
         if (!original.isConnected || $('printBtn').disabled) return;
         const copy = original.cloneNode(true);
         if (handCopy) {
