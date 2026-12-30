@@ -1078,6 +1078,10 @@
       <button id="moveArt" aria-haspopup="dialog">Move &amp; resize logo and images</button>
       <div id="imagePanel" hidden></div>
       <nav id="tabs"></nav>
+      <div id="productSource" hidden>
+        <span id="sourceMessage" role="status"></span>
+        <button id="reloadProducts">Reload products</button>
+      </div>
       <div id="form"></div>
     </aside>
     <section id="preview">
@@ -2371,11 +2375,15 @@
       return text.replaceAll('{establishment}', () => d().holder.trim() || '{establishment}');
     }
     function formatRequest(action, params = {}) {
+      return studioRequest({kind:'certificate-template', action, mode:currentMode(), ...params},
+        'No response. Reopen Templates to check before retrying.');
+    }
+    function studioRequest(message, timeoutMessage) {
       return new Promise((resolve, reject) => {
         const {port1, port2} = new MessageChannel();
         const timer = setTimeout(() => {
           port1.close();
-          reject(Error('No response. Reopen Templates to check before retrying.'));
+          reject(Error(timeoutMessage));
         }, 45000);
         port1.onmessage = ({data}) => {
           port1.close();
@@ -2383,7 +2391,7 @@
           if (data.error) reject(Error(data.error));
           else resolve(data);
         };
-        parent.postMessage({kind:'certificate-template', action, mode:currentMode(), ...params},
+        parent.postMessage(message,
           new URL(document.baseURI).origin, [port2]);
       });
     }
@@ -2422,6 +2430,51 @@
       stop.textContent = 'Stop using for new drafts';
       stop.onclick = () => { formatsByDraft.delete(d()); formatStatus(); };
       box.append(stop);
+    }
+    // Keep connection state outside downloaded drafts and templates.
+    const productSources = new WeakMap();
+    function loadProducts(draft, source) {
+      if (source.loading || draft.holder !== source.name || draft.site !== source.address) return;
+      if (draft.products.length && !confirm('Replace the products in this draft with the database list?')) return;
+      const previous = draft.products;
+      const before = JSON.stringify(previous);
+      source.loading = true;
+      source.message = 'Loading products…';
+      updateSource();
+      studioRequest({kind:'certificate-products', index:source.sourceIndex}, 'Products timed out. Try again.')
+        .then(({products, stale}) => {
+          if (draft.holder !== source.name || draft.site !== source.address ||
+              JSON.stringify(draft.products) !== before) {
+            source.message = 'Draft changed. Products left unchanged.';
+            return;
+          }
+          if (!products.length) {
+            source.message = 'No linked products found. Draft unchanged.';
+          } else {
+            draft.products = products;
+            source.message = products.length + (products.length === 1 ? ' product loaded.' : ' products loaded.');
+          }
+          if (stale) source.message += ' Saved data may be out of date.';
+        })
+        .catch(error => { source.message = error.message; })
+        .finally(() => {
+          source.loading = false;
+          if (d() !== draft || portrait()) return;
+          if (tab === 2 && draft.products !== previous) {
+            const paste = $('paste').value;
+            draw(2);
+            $('paste').value = paste;
+          } else { updateSource(); render(); }
+        });
+    }
+    function updateSource() {
+      const source = productSources.get(d());
+      const panel = $('productSource');
+      panel.hidden = portrait() || !source || source.name !== d().holder || source.address !== d().site;
+      if (panel.hidden) return;
+      $('sourceMessage').textContent = source.message;
+      $('reloadProducts').disabled = !!source.loading;
+      $('reloadProducts').onclick = () => loadProducts(d(), source);
     }
     function startDraft(holder = '', site = '', entry = selectedFormat(), keepDetails = false) {
       const next = portrait() ? display(holder, site) : cert(holder, site);
@@ -2604,6 +2657,11 @@
             row.onclick = () => {
               dialog.close();
               startDraft(v.name, v.address);
+              if (Number.isInteger(v.sourceIndex)) {
+                const source = {...v, message:''};
+                productSources.set(d(), source);
+                if (!portrait()) loadProducts(d(), source);
+              }
               $('form').querySelector('[data-key="holder"]')?.focus({ preventScroll: true });
             };
             list.append(row);
@@ -2653,6 +2711,8 @@
         if (type === 'Landscape') d().display.layout = 'Sidebar';
         else if (type === 'Display' && wide()) d().display.layout = defaults.layout;
         draw(0);
+        const source = productSources.get(d());
+        if (!portrait() && source && !source.message && !d().products.length) loadProducts(d(), source);
       };
       document.body.classList.toggle('portrait', vertical());
       $('paperSize').textContent =
@@ -2805,6 +2865,7 @@
         : '—';
     }
     function render() {
+      updateSource();
       if (portrait()) return poster();
       const p = a(),
         v = d(),

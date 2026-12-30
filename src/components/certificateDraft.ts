@@ -1,6 +1,6 @@
 import type { Venue } from '../types';
 
-type Place = { name: string; address: string; group: string };
+type Place = { name: string; address: string; group: string; companyId?: string };
 type Directory = { places: Place[]; warnings: string[] };
 type Read = (path: string, init: RequestInit) => Promise<Response>;
 
@@ -31,6 +31,8 @@ export async function certificateDirectory(read: Read, agencyId: string): Promis
           name: row.name.trim(),
           address: typeof row.address === 'string' ? row.address.trim() : '',
           group: label,
+          ...((field === 'companies' || row.source === 'connected') && typeof row.id === 'string' && row.id &&
+            { companyId: row.id }),
         });
       }
       places.sort((a,b) => a.name.localeCompare(b.name) || a.address.localeCompare(b.address));
@@ -90,14 +92,14 @@ export function studioDocument(
 ): string {
   if (!agencyId || !template.includes('__SHUTFEY_CONTEXT__')) throw new Error('Missing studio context');
   const seen = new Set<string>();
-  const choices: Place[] = [];
-  function add(name: string, address: string, group: string) {
+  const choices: (Place & { sourceIndex?: number })[] = [];
+  function add(name: string, address: string, group: string, sourceIndex?: number) {
     const key = JSON.stringify([name, address].map(s => s.trim().replace(/\s+/g, ' ').toLowerCase()));
     if (!name.trim() || seen.has(key)) return;
     seen.add(key);
-    choices.push({ name, address, group });
+    choices.push({ name, address, group, sourceIndex });
   }
-  for (const p of directory.places) add(p.name, p.address, p.group);
+  directory.places.forEach((p, i) => add(p.name, p.address, p.group, p.companyId ? i : undefined));
   const imported = choices.slice();
   for (const v of venues) {
     if (v.agencyId === agencyId && v.name && !represented(v, imported)) {
@@ -109,4 +111,28 @@ export function studioDocument(
     venues: choices, warnings: directory.warnings,
   };
   return template.replace('__SHUTFEY_CONTEXT__', () => JSON.stringify(payload).replace(/</g, '\\u003c'));
+}
+
+export async function certificateProducts(read: Read, directory: Directory, index: number) {
+  if (!Number.isInteger(index)) throw Error();
+  const place = directory.places[index];
+  const id = place?.companyId;
+  if (!id || id === '.' || id === '..') throw Error();
+  const response = await read('/api/sources/companies/' + encodeURIComponent(id) + '/items',
+    { cache: 'no-store', signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw Error();
+  const body = await response.json();
+  const clean = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+  if (clean(body.company?.name) !== place.name || clean(body.company?.address) !== place.address ||
+      !Array.isArray(body.products) || !['ok','backup','stale'].includes(body.status)) throw Error();
+  if (body.connectedLists?.products === false) return { error: 'Connect the Products list in Sources first.' };
+  const products = body.products.map((item: Record<string, unknown>) => {
+    const dpm = clean(item.dpm);
+    const status = clean(item.statusRaw) || (dpm === 'dairy_equipment' ? 'DE' : dpm.charAt(0).toUpperCase() + dpm.slice(1));
+    const mark = item.symbolRequired === true ? 'Symbol required' :
+      item.symbolRequired === false ? 'No symbol required' : clean(item.symbolRaw);
+    // The source record key is internal, not a printable product ID.
+    return { name: clean(item.name), code: clean(item.code), status, mark, uid: '' };
+  });
+  return { products, stale: body.status !== 'ok' };
 }
