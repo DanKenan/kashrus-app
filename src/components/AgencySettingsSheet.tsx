@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { SignatureDesk } from './CertificateSigning';
 import type { Venue } from '../types';
-import { certificateDirectory, studioDocument } from './certificateDraft';
+import { certificateDirectory, certificateProducts, studioDocument } from './certificateDraft';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { SITE_TEXT } from '../lib/site';
 import { X } from 'lucide-react';
@@ -41,6 +41,7 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
   const [studio, setStudio] = useState('');
   const [opening, setOpening] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const sources = useRef<Awaited<ReturnType<typeof certificateDirectory>> | null>(null);
   const openedSession = useRef<string | null>(null);
   const [signing, setSigning] = useState<React.ComponentProps<typeof SignatureDesk>['copy'] | undefined>();
   useEffect(() => {
@@ -48,6 +49,22 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
     const receive = async (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null' ||
           openedSession.current !== sessionCredentialKey()) return;
+      if (event.data?.kind === 'certificate-products' && event.ports[0]) {
+        const port = event.ports[0];
+        const directory = sources.current;
+        try {
+          if (!agencyId || !openedSession.current || !directory) throw Error();
+          const result = await certificateProducts(apiFetch, directory, event.data.index);
+          if (directory !== sources.current || openedSession.current !== sessionCredentialKey() ||
+              event.source !== frame.current?.contentWindow) throw Error();
+          port.postMessage(result);
+        } catch {
+          port.postMessage({ error: 'Could not load products. Check the connection and try again.' });
+        } finally {
+          port.close();
+        }
+        return;
+      }
       if (event.data?.kind === 'certificate-template' && event.ports[0]) {
         const port = event.ports[0];
         const { action, mode, name, version, format } = event.data;
@@ -105,6 +122,7 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
       const styled = template.replace('/* picker-font */', () => pickerFont.startsWith('data:')
         ? `@font-face{font-family:'DM Sans';font-weight:100 1000;font-display:swap;src:url("${pickerFont}") format('woff2')}`
         : '');
+      sources.current = directory;
       openedSession.current = session;
       setStudio(studioDocument(styled, agencyId, loaded, certificateContext.shortCode, certificateContext.venues, directory));
     } catch {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { certificateDirectory, studioDocument } from '../../src/components/certificateDraft.ts';
+import { certificateDirectory, certificateProducts, studioDocument } from '../../src/components/certificateDraft.ts';
 
 const template = readFileSync(new URL('../../src/components/certificateStudio.html', import.meta.url), 'utf8');
 const name = "Market $& </script><script>unexpected()</script>";
@@ -68,3 +68,35 @@ const result = JSON.parse(studioDocument('__SHUTFEY_CONTEXT__', 'active', agency
 assert.deepEqual(result.slice(0, imported.length), imported);
 assert.deepEqual(result.slice(imported.length).map(p => p.name),
   ['Campus - Annex', 'Campus Books', 'Bakery', 'Bakery', 'New Shop']);
+
+const linked = await certificateDirectory(async path => Response.json(path === '/api/factories' ? {
+  companies: [{ id: 'private/a', name: 'Mill', address: '1 Road' }],
+} : { places: [{ id: 'private/b', source: 'manual', name: 'Cafe' }] }), 'active');
+const embedded = studioDocument('__SHUTFEY_CONTEXT__', 'active', agency, 'EX', [], linked);
+assert.doesNotMatch(embedded, /private/);
+assert.equal(JSON.parse(embedded).venues[0].sourceIndex, 0);
+assert.equal(JSON.parse(embedded).venues[1].sourceIndex, undefined);
+const payload = {
+  company: { name: 'Mill', address: '1 Road' }, status: 'stale',
+  ingredients: [{ name: 'Private' }],
+  products: [
+    { id: 'private', name: 'Pie', code: '012', statusRaw: 'Pareve', symbolRequired: true },
+    { name: 'Cake', dpm: 'dairy_equipment', symbolRequired: false },
+    { name: 'Roll' },
+  ],
+};
+const mapped = await certificateProducts(async (path, init) => {
+  assert.equal(path, '/api/sources/companies/private%2Fa/items');
+  assert.equal(init.cache, 'no-store');
+  return Response.json(payload);
+}, linked, 0);
+assert.deepEqual(mapped, { stale: true, products: [
+  { name: 'Pie', code: '012', status: 'Pareve', mark: 'Symbol required', uid: '' },
+  { name: 'Cake', code: '', status: 'DE', mark: 'No symbol required', uid: '' },
+  { name: 'Roll', code: '', status: '', mark: '', uid: '' },
+] });
+await assert.rejects(certificateProducts(async () => Response.json(payload), linked, 1));
+await assert.rejects(certificateProducts(async () => Response.json({...payload, company:{name:'Wrong'}}), linked, 0));
+await assert.rejects(certificateProducts(async () => new Response(null, {status:403}), linked, 0));
+assert.match((await certificateProducts(async () => Response.json({...payload, connectedLists:{products:false}}), linked, 0)).error, /Connect/);
+console.log('Certificate product imports passed');
