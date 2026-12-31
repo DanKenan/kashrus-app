@@ -113,26 +113,22 @@ export function studioDocument(
   return template.replace('__SHUTFEY_CONTEXT__', () => JSON.stringify(payload).replace(/</g, '\\u003c'));
 }
 
-export async function certificateProducts(read: Read, directory: Directory, index: number) {
-  if (!Number.isInteger(index)) throw Error();
+export async function certificateProducts(read: Read, directory: Directory, index: number,
+  agencyId: string, selection: {table:string; fields:string[]}) {
+  if (!Number.isInteger(index) || !agencyId || !Array.isArray(selection?.fields)) throw Error();
   const place = directory.places[index];
   const id = place?.companyId;
   if (!id || id === '.' || id === '..') throw Error();
-  const response = await read('/api/sources/companies/' + encodeURIComponent(id) + '/items',
-    { cache: 'no-store', signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw Error();
-  const body = await response.json();
-  const clean = (value: unknown) => typeof value === 'string' ? value.trim() : '';
-  if (clean(body.company?.name) !== place.name || clean(body.company?.address) !== place.address ||
-      !Array.isArray(body.products) || !['ok','backup','stale'].includes(body.status)) throw Error();
-  if (body.connectedLists?.products === false) return { error: 'Connect the Products list in Sources first.' };
-  const products = body.products.map((item: Record<string, unknown>) => {
-    const dpm = clean(item.dpm);
-    const status = clean(item.statusRaw) || (dpm === 'dairy_equipment' ? 'DE' : dpm.charAt(0).toUpperCase() + dpm.slice(1));
-    const mark = item.symbolRequired === true ? 'Symbol required' :
-      item.symbolRequired === false ? 'No symbol required' : clean(item.symbolRaw);
-    // The source record key is internal, not a printable product ID.
-    return { name: clean(item.name), code: clean(item.code), status, mark, uid: '' };
+  const response = await read('/api/sources/companies/' + encodeURIComponent(id) + '/certificate-rows', {
+    method:'POST', cache:'no-store', signal:AbortSignal.timeout(30000),
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({agencyId, selection}),
   });
-  return { products, stale: body.status !== 'ok' };
+  const body = await response.json();
+  if (response.status === 409) return {error:body.error || 'Review the selected product table.'};
+  const clean = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+  if (!response.ok || clean(body.company?.name) !== place.name || clean(body.company?.address) !== place.address ||
+      !Array.isArray(body.tables) || !Array.isArray(body.rows) || !['ok','backup','stale'].includes(body.status) ||
+      !body.rows.every((row:unknown)=>Array.isArray(row) && row.length===selection.fields.length &&
+        row.every(cell=>typeof cell==='string'))) throw Error();
+  return { rows:body.rows, tables:body.tables, stale:body.status!=='ok', metadataUnavailable:body.metadataUnavailable };
 }

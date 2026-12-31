@@ -76,27 +76,24 @@ const embedded = studioDocument('__SHUTFEY_CONTEXT__', 'active', agency, 'EX', [
 assert.doesNotMatch(embedded, /private/);
 assert.equal(JSON.parse(embedded).venues[0].sourceIndex, 0);
 assert.equal(JSON.parse(embedded).venues[1].sourceIndex, undefined);
+const selection = {table:'products',fields:['name','status','ukd']};
 const payload = {
-  company: { name: 'Mill', address: '1 Road' }, status: 'stale',
-  ingredients: [{ name: 'Private' }],
-  products: [
-    { id: 'private', name: 'Pie', code: '012', statusRaw: 'Pareve', symbolRequired: true },
-    { name: 'Cake', dpm: 'dairy_equipment', symbolRequired: false },
-    { name: 'Roll' },
-  ],
+  company:{name:'Mill',address:'1 Road'}, status:'stale',tables:[],
+  ingredients:[{name:'Private'}], rows:[['Pie','Pareve','K-1'],['Roll','','']],
 };
-const mapped = await certificateProducts(async (path, init) => {
-  assert.equal(path, '/api/sources/companies/private%2Fa/items');
-  assert.equal(init.cache, 'no-store');
+const read = (fn,index=0)=>certificateProducts(fn,linked,index,'active',selection);
+const mapped = await read(async (path,init)=>{
+  assert.equal(path,'/api/sources/companies/private%2Fa/certificate-rows');
+  assert.equal(init.cache,'no-store');
+  assert.deepEqual(JSON.parse(init.body),{agencyId:'active',selection});
   return Response.json(payload);
-}, linked, 0);
-assert.deepEqual(mapped, { stale: true, products: [
-  { name: 'Pie', code: '012', status: 'Pareve', mark: 'Symbol required', uid: '' },
-  { name: 'Cake', code: '', status: 'DE', mark: 'No symbol required', uid: '' },
-  { name: 'Roll', code: '', status: '', mark: '', uid: '' },
-] });
-await assert.rejects(certificateProducts(async () => Response.json(payload), linked, 1));
-await assert.rejects(certificateProducts(async () => Response.json({...payload, company:{name:'Wrong'}}), linked, 0));
-await assert.rejects(certificateProducts(async () => new Response(null, {status:403}), linked, 0));
-assert.match((await certificateProducts(async () => Response.json({...payload, connectedLists:{products:false}}), linked, 0)).error, /Connect/);
+});
+assert.deepEqual(mapped.rows,payload.rows);
+assert.equal(mapped.stale,true);
+assert.doesNotMatch(JSON.stringify(mapped),/Private/);
+await assert.rejects(read(async ()=>Response.json(payload),1));
+await assert.rejects(read(async ()=>Response.json({...payload,company:{name:'Wrong'}})));
+await assert.rejects(read(async ()=>Response.json({...payload,rows:[['wrong length']]})));
+await assert.rejects(read(async ()=>new Response(null,{status:403})));
+assert.match((await read(async ()=>Response.json({error:'Review columns'},{status:409}))).error,/Review/);
 console.log('Certificate product imports passed');

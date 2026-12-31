@@ -67,6 +67,16 @@ function snapshot(input: any) {
     ![hidden, marks, blocks, images].every(Array.isArray)
   )
     return reject(400, 'Invalid design.');
+  const config = input.mode === 'Product' && input.design.productLayout;
+  let productLayout;
+  if (config) {
+    const {table,columns} = config;
+    if (typeof table !== 'string' || table.length>100 || !Array.isArray(columns) || columns.length>14 ||
+        !columns.some(c=>c?.show===true) || columns.some(c=>!c ||
+          ![c.key,c.field,c.label].every(v=>typeof v==='string' && v.length<=256) ||
+          typeof c.show!=='boolean')) return reject(400,'Invalid product layout.');
+    productLayout = {table,columns:columns.map(({key,field,label,show})=>({key,field,label,show}))};
+  }
   const data = Buffer.from(
     JSON.stringify({
       mode: input.mode,
@@ -76,7 +86,7 @@ function snapshot(input: any) {
         input.mode === 'Display'
           ? strings(input.display, displayKeys)
           : undefined,
-      design: { styles, hidden, marks, blocks, images, deptTitle },
+      design: { styles, hidden, marks, blocks, images, deptTitle, productLayout },
     }),
   );
   if (data.length > maxSize)
