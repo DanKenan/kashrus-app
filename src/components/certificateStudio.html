@@ -864,7 +864,6 @@
     #inkDialog { padding:16px; height:auto; overflow:auto; }
     #inkDialog [hidden], #adminInk[hidden], #signedPrint[hidden] { display:none; }
     #inkPad { width:100%; height:auto; flex:none; touch-action:none; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--surface); }
-    #inkConsent { width:20px; height:20px; vertical-align:middle; }
     #inkDialog button { min-height:44px; }
     .adminLine { flex:none; width:236px; text-align:center; font-size:13px; margin-left:auto; }
     .adminLine .inkSpace { display:block; max-width:none; width:100%; height:56px; margin-bottom:5px; border-bottom:1px solid currentColor; }
@@ -873,6 +872,7 @@
     .foot.hasLine > span:first-child { max-width:38%; }
     .foot.hasLine > b { font-size:12px; }
     @media print {
+      body:not(.approvedPrint) .sheet .adminLine img, #inkDialog[open] { display:none; }
       body.approvedPrint .sheet .draft, body.approvedPrint .sheet .foot > b { visibility:hidden; }
     }
     #columnDialog { height: auto; max-height: 94dvh; }
@@ -1080,11 +1080,10 @@
     <div class="actions"><button id="clearInk">Clear</button><button id="uploadInk">Upload image</button></div>
     <input id="inkFile" type="file" accept="image/png,image/jpeg" hidden>
     <button id="airtableInk">Preview Airtable signature</button>
-    <label><input id="inkConsent" type="checkbox"> This is my signature. I approve its use on this certificate.</label>
     <p id="inkMessage" role="status"></p>
-    <button id="applyInk" class="primary">Apply my signature</button>
+    <button id="applyInk" class="primary">Show signature in preview</button>
     <button id="removeInk">Remove signature</button>
-    <small>Editing the certificate clears approval. Signatures are excluded from drafts and templates.</small>
+    <small>Your signature stays visible while you edit. Approve it when printing a signed copy. Draft files and templates exclude signatures.</small>
   </dialog>
   <dialog class="places" id="columnDialog" aria-labelledby="columnHeading">
     <div class="place-tools">
@@ -1414,7 +1413,7 @@
       $('msg').textContent = err;
       document.body.classList.toggle('blocked', !!err);
       $('printBtn').disabled = !!err;
-      $('signedPrint').disabled = !!err;
+      $('signedPrint').disabled = !!err || !!productSources.get(d())?.loading;
       $('eSign').hidden = $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
       $('handCopy').disabled = $('downloadDisplay').disabled = !!err;
       $('exportHint').textContent = (err ? err + ' ' : '') +
@@ -2088,7 +2087,9 @@
         s = node.style;
       if (isStatus(key)) {
         s.color = hex(opt.color) ? opt.color : presets[key.slice(7)] || '#193452';
-        s.backgroundColor = hex(opt.bg) ? opt.bg : '#ffffff';
+        // Product cells inherit the row stripe unless a background was explicitly set.
+        if (hex(opt.bg)) s.backgroundColor = opt.bg;
+        else if (node.tagName !== 'TD') s.backgroundColor = '#ffffff';
       } else {
         if (hex(opt.color)) s.color = opt.color;
         if (hex(opt.bg)) s.backgroundColor = opt.bg;
@@ -2305,7 +2306,9 @@
         esc(color) +
         '"></label><label>Background<input id=bg type=color value="' +
         esc(opt.bg || '#ffffff') +
-        '"></label></div><div class=swatches>' +
+        '"></label></div>' +
+        (!portrait() && isStatus(selected) ? '<button id="rowShading">Use alternating row colors</button>' : '') +
+        '<div class=swatches>' +
         colors
           .map(
             (c) =>
@@ -2373,6 +2376,10 @@
       };
       $('fg').oninput = (e) => set('color', e.target.value);
       $('bg').oninput = (e) => set('bg', e.target.value);
+      if ($('rowShading')) $('rowShading').onclick=()=>{
+        delete getStyle(selected).bg;
+        refresh();
+      };
       f.querySelectorAll('[data-ink]').forEach(
         (el) =>
           (el.onclick = () => {
@@ -2779,6 +2786,7 @@
     function updateSource() {
       const source = productSources.get(d());
       $('adminInk').disabled=!!source?.loading;
+      $('signedPrint').disabled=!!source?.loading || $('printBtn').disabled;
       if ($('editColumns')) $('editColumns').disabled=!!source?.loading;
       const panel = $('productSource');
       panel.hidden = portrait() || !source || source.name !== d().holder || source.address !== d().site;
@@ -3174,9 +3182,8 @@
           })
         : '—';
     }
-    // Ink only lives in this editor session. A change to the certificate
-    // invalidates the approval, including changes made while importing rows.
-    const approvals = new WeakMap();
+    // Session-only ink follows one draft. Only a single print attempt can be approved.
+    const inkPreviews = new WeakMap();
     const inkDialog=$('inkDialog'), pad=$('inkPad'), pen=pad.getContext('2d');
     let stroke=null, hasInk=false, generation=0, approvedPrint=null;
     function resetPad() {
@@ -3184,7 +3191,6 @@
       stroke=null;
       hasInk=false;
       pen.clearRect(0,0,pad.width,pad.height);
-      $('inkConsent').checked=false;
       $('inkMessage').textContent='';
     }
     function pointOnPad(e) {
@@ -3201,7 +3207,6 @@
       pen.lineWidth=4;
       pen.strokeStyle=getComputedStyle(pad).color;
       pen.lineCap=pen.lineJoin='round';
-      $('inkConsent').checked=false;
     };
     pad.onpointermove=e=>{
       if (e.pointerId!==stroke) return;
@@ -3221,7 +3226,8 @@
         image.src=await load();
         await image.decode();
         if (request!==generation) return;
-        const ratio=Math.min((pad.width-12)/image.width,(pad.height-12)/image.height);
+        const ratio=image.width===pad.width && image.height===pad.height ? 1 :
+          Math.min((pad.width-12)/image.width,(pad.height-12)/image.height);
         const w=image.width*ratio,h=image.height*ratio;
         pen.drawImage(image,(pad.width-w)/2,(pad.height-h)/2,w,h);
         hasInk=true;
@@ -3258,9 +3264,11 @@
           'Signature unavailable. Try drawing or uploading.');
         return result.image;
       });
-      $('removeInk').hidden=!approvals.has(draft);
+      const existing=inkPreviews.get(draft);
+      $('removeInk').hidden=!existing;
+      if (existing) previewInk(()=>existing.image);
       $('removeInk').onclick=()=>{
-        approvals.delete(draft);
+        inkPreviews.delete(draft);
         inkDialog.close();
         render();
       };
@@ -3268,32 +3276,38 @@
         const error=$('inkMessage');
         if (d()!==draft || JSON.stringify(draft)!==snapshot || source?.loading)
           return error.textContent='The draft changed. Close and check it before signing.';
-        if (!hasInk || !$('inkConsent').checked)
-          return error.textContent='Add your signature and confirm approval first.';
+        if (!hasInk) return error.textContent='Draw or load a signature first.';
         const data=pen.getImageData(0,0,pad.width,pad.height).data;
         let dark=0;
         for (let i=0;i<data.length;i+=4)
           if (data[i+3]>64 && Math.min(data[i],data[i+1],data[i+2])<210) dark++;
         if (dark<30) return error.textContent='The signature is blank or too faint.';
-        approvals.set(draft,{snapshot,image:pad.toDataURL('image/png')});
+        inkPreviews.set(draft,{image:pad.toDataURL('image/png')});
         inkDialog.close();
         render();
       };
       inkDialog.showModal();
     }
     $('adminInk').onclick=openInk;
+    function readyToPrint(attempt) {
+      return attempt && attempt.draft===d() && attempt.ink===inkPreviews.get(d()) &&
+        !portrait() && !$('printBtn').disabled && !productSources.get(d())?.loading &&
+        attempt.pages===$('pages').firstElementChild && attempt.snapshot===JSON.stringify(d()) &&
+        !!$('pages').querySelector('.adminLine img');
+    }
     $('signedPrint').onclick=async()=>{
-      const draft=d(), approval=approvals.get(draft);
-      if (!approval || $('printBtn').disabled || portrait()) return;
+      const draft=d(), ink=inkPreviews.get(draft);
+      if (!ink || $('signedPrint').disabled || portrait()) return;
       const now=new Date();
       const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
       if (draft.to<today) return alert('Check the expiration date before signing.');
-      if (!confirm('Print a signed copy of all pages for '+draft.holder+' without draft markings? Verify the dates, products and signature first.')) return;
+      const attempt={draft,ink,snapshot:JSON.stringify(draft),pages:$('pages').firstElementChild};
+      if (!confirm('I approve my signature on all '+$('pages').children.length+' pages for '+draft.holder+
+          ' ('+draft.products.length+' products, valid through '+date(draft.to)+'). Print or save this signed copy without draft markings?')) return;
       try {
         await decodeArtwork($('pages'));
-        if (draft!==d() || approval!==approvals.get(draft) || approval.snapshot!==JSON.stringify(draft) ||
-            $('printBtn').disabled || !document.querySelector('#pages .adminLine img')) return;
-        approvedPrint=approval;
+        if (!readyToPrint(attempt)) return alert('The certificate changed. Review it before signing.');
+        approvedPrint=attempt;
         document.body.classList.add('approvedPrint');
         window.print();
       } catch { alert('Check the signature and images before printing.'); }
@@ -3302,12 +3316,10 @@
     function render() {
       const hidden=design().hidden;
       const line=!portrait() && !hidden.includes('administrator');
-      const approval=approvals.get(d());
-      if (approval && (approval.snapshot!==JSON.stringify(d()) || !line)) approvals.delete(d());
-      const signed=approvals.get(d());
+      const preview=line && inkPreviews.get(d());
       $('adminInk').hidden=!line;
-      $('adminInk').textContent=signed?'Review or remove signature':'Kashrus Administrator signature';
-      $('signedPrint').hidden=!signed;
+      $('adminInk').textContent=preview?'Review or remove signature':'Kashrus Administrator signature';
+      $('signedPrint').hidden=!preview;
       updateSource();
       if (portrait()) return poster();
       const p = a(),
@@ -3354,8 +3366,8 @@
           esc(wording(p.notice)) +
           '</div><table><thead><tr>'+headings+'</tr></thead><tbody></tbody></table><div class="foot '+(line?'hasLine':'')+'"><span>' +
           (hidden.includes('footerDetails')?'':footerDetails(p)) +
-          '</span><b>'+(signed?'Draft preview':'Unsigned draft • No certification issued')+'</b>'+
-          (line?'<div class=adminLine><span class=inkSpace>'+(signed?'<img alt="Administrator signature" src="'+signed.image+'">':'')+
+          '</span><b>'+(preview?'Draft • Signature preview':'Unsigned draft • No certification issued')+'</b>'+
+          (line?'<div class=adminLine><span class=inkSpace>'+(preview?'<img alt="Administrator signature" src="'+preview.image+'">':'')+
             '</span>Kashrus Administrator</div>':'')+'<span class=pg></span></div></div></div>';
         body = el.querySelector('tbody');
         box = el.querySelector('.paper');
@@ -3401,7 +3413,7 @@
               : '';
       $('msg').textContent = err;
       $('printBtn').disabled = !!err;
-      $('signedPrint').disabled = !!err;
+      $('signedPrint').disabled = !!err || !!productSources.get(d())?.loading;
       $('eSign').hidden = $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
       $('handCopy').disabled = $('downloadDisplay').disabled = !!err;
       $('exportHint').textContent = (err ? err + ' ' : '') +
@@ -3645,7 +3657,7 @@
     };
     // Re-check layout on print and block browser-menu printing of incomplete drafts.
     window.onbeforeprint = () => {
-      if (approvedPrint && approvedPrint===approvals.get(d()) && approvedPrint.snapshot===JSON.stringify(d())) return;
+      if (readyToPrint(approvedPrint)) return;
       document.body.classList.remove('approvedPrint');
       render();
     };
