@@ -861,6 +861,29 @@
       .place-results { padding: 0 16px; }
       .place-heading h2 { font-size: clamp(20px, 6vw, 24px); }
     }
+    #inkDialog { padding:16px; height:auto; overflow:auto; }
+    #inkDialog [hidden], #adminInk[hidden], #signedPrint[hidden] { display:none; }
+    #inkPad { width:100%; height:auto; flex:none; touch-action:none; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--surface); }
+    #inkConsent { width:20px; height:20px; vertical-align:middle; }
+    #inkDialog button { min-height:44px; }
+    .adminLine { flex:none; width:236px; text-align:center; font-size:13px; margin-left:auto; }
+    .adminLine .inkSpace { display:block; max-width:none; width:100%; height:56px; margin-bottom:5px; border-bottom:1px solid currentColor; }
+    .adminLine img { width:100%; height:100%; object-fit:contain; }
+    .foot.hasLine { padding-top:6px; }
+    .foot.hasLine > span:first-child { max-width:38%; }
+    .foot.hasLine > b { font-size:12px; }
+    @media print {
+      body.approvedPrint .sheet .draft, body.approvedPrint .sheet .foot > b { visibility:hidden; }
+    }
+    #columnDialog { height: auto; max-height: 94dvh; }
+    #columnList { overflow: auto; padding: 0 16px; min-height: 80px; }
+    .columnRow { display:grid; grid-template-columns: 28px minmax(0,1fr) 44px 44px; align-items:center; gap:6px; border-bottom:1px solid var(--line); padding:10px 0; }
+    .columnRow input,.columnRow select,.columnRow button { min-width:0; margin:0; }
+    .columnRow select { grid-column:2/-1; }
+    .columnRow input[type=checkbox] { width:22px; height:22px; accent-color:var(--gold-deep); }
+    #columnDialog .columnActions { padding:12px 16px; }
+    #columnError { color:var(--gold-ink); }
+    #columnDialog [hidden] { display:none; }
     @media print { .places[open] { display: none; } }
     .poster.wide { width: 1056px; height: 816px; padding: 10px; }
     .wide .frame { padding: 0; }
@@ -1050,6 +1073,33 @@
       </select>
     </div>
   </dialog>
+  <dialog class="places" id="inkDialog" aria-labelledby="inkTitle">
+    <div class="place-heading"><div><small>Kashrus Administrator</small><h2 id="inkTitle"></h2></div><button id="closeInk" aria-label="Close">×</button></div>
+    <p>Draw below, or preview an image. Your signature appears on every page of this certificate only.</p>
+    <canvas id="inkPad" width="900" height="225" aria-label="Draw your signature"></canvas>
+    <div class="actions"><button id="clearInk">Clear</button><button id="uploadInk">Upload image</button></div>
+    <input id="inkFile" type="file" accept="image/png,image/jpeg" hidden>
+    <button id="airtableInk">Preview Airtable signature</button>
+    <label><input id="inkConsent" type="checkbox"> This is my signature. I approve its use on this certificate.</label>
+    <p id="inkMessage" role="status"></p>
+    <button id="applyInk" class="primary">Apply my signature</button>
+    <button id="removeInk">Remove signature</button>
+    <small>Editing the certificate clears approval. Signatures are excluded from drafts and templates.</small>
+  </dialog>
+  <dialog class="places" id="columnDialog" aria-labelledby="columnHeading">
+    <div class="place-tools">
+      <div class="place-heading"><h2 id="columnHeading">Columns and source</h2><button id="closeColumns" aria-label="Close">×</button></div>
+      <label id="tablePicker">Product table<select id="tableChoice"></select></label>
+      <p>Check the columns to print. Edit their headings or use the arrows to change the order.</p>
+    </div>
+    <div id="columnList"></div>
+    <div class="columnActions">
+      <select id="addColumn" aria-label="Add a column"></select>
+      <p id="columnError" role="alert"></p>
+      <button class="primary" id="applyColumns">Apply columns</button>
+      <small>Save as template to reuse this layout and source.</small>
+    </div>
+  </dialog>
   <main>
     <aside>
       <h1>Certificate studio</h1>
@@ -1096,6 +1146,8 @@
         <button id="addPicture">＋ Add image</button><button hidden id="imageCount"></button>
       </div>
       <button id="moveArt" aria-haspopup="dialog">Move &amp; resize text and images</button>
+      <button id="adminInk" hidden aria-haspopup="dialog">Kashrus Administrator signature</button>
+      <button id="signedPrint" hidden class="primary">Print signed copy / Save PDF</button>
       <div id="imagePanel" hidden></div>
       <nav id="tabs"></nav>
       <div id="productSource" hidden>
@@ -1362,6 +1414,7 @@
       $('msg').textContent = err;
       document.body.classList.toggle('blocked', !!err);
       $('printBtn').disabled = !!err;
+      $('signedPrint').disabled = !!err;
       $('eSign').hidden = $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
       $('handCopy').disabled = $('downloadDisplay').disabled = !!err;
       $('exportHint').textContent = (err ? err + ' ' : '') +
@@ -1692,7 +1745,7 @@
     const placementKey = () => wide() ? 'sidebarPosition' : 'position';
     const textKey = key => key.startsWith('field-');
     const fieldNames = {
-      issued:'Issue date and ID', through:'Valid through and count', table:'Product table',
+      administrator:'Kashrus Administrator signature', issued:'Issue date and ID', through:'Valid through and count', table:'Product table',
       page:'Page number', signer1:'Signature 1', signer2:'Signature 2',
     };
     function fieldBox(node, sheet, scale) {
@@ -1742,6 +1795,7 @@
       register(sheet.querySelector('.meta > :last-child'),'through');
       register(sheet.querySelector('table'),'table');
       register(sheet.querySelector('.foot > span:first-child'),'footer');
+      register(sheet.querySelector('.adminLine'),'administrator');
       register(sheet.querySelector('.pg'),'page');
     }
     function clearFieldTransforms(sheet) {
@@ -2080,7 +2134,7 @@
         const el = q(sel);
         if (!el) continue;
         if (
-          (cfg.hidden.includes(key) && ['title', 'hebrew', 'dept', 'signs', 'board'].includes(key)) ||
+          (cfg.hidden.includes(key) && ['title', 'hebrew', 'dept', 'signs', 'board','site','notice'].includes(key)) ||
           !el.textContent.trim()
         ) {
           el.remove();
@@ -2159,7 +2213,7 @@
       let node;
       const nodes = [];
       while ((node = walker.nextNode()))
-        if (!node.parentElement.closest('.draft,.validity,.foot,.states,.pg,.contact,td:nth-child(3)'))
+        if (!node.parentElement.closest('.draft,.validity,.foot,.states,.pg,.contact,td[data-part^="status:"]'))
           nodes.push(node);
       for (const n of nodes) {
         let str = n.data;
@@ -2229,7 +2283,9 @@
             signs: 'Signers',
             board: 'Board members',
           }
-        : { logo: 'Agency logo', title: 'Certificate heading' };
+        : { logo: 'Agency logo', title: 'Certificate heading', site:'Address', notice:'Certificate wording',
+            certificateId:'Certificate ID', count:'Product count', footerDetails:'Contact details',
+            administrator:'Kashrus Administrator signature' };
       const color = opt.color || presets[selected.slice(7)] || palette[a().theme][0];
       f.innerHTML =
         '<small>Tap text in the preview or select a section here.</small><label>Style this element<select id=target>' +
@@ -2428,6 +2484,7 @@
             throw Error('Invalid section position.');
         }
       }
+      if (c.productLayout !== undefined && !validColumns(c.productLayout)) throw Error('Invalid columns.');
       if (!validFree(c.styles?.logo?.free)) throw Error('Invalid logo position.');
       if (
         c.images !== undefined &&
@@ -2562,7 +2619,121 @@
     }
     // Keep connection state outside downloaded drafts and templates.
     const productSources = new WeakMap();
-    function loadProducts(draft, source) {
+    function productLayout(doc=d()) {
+      return doc.listStyle?.productLayout || {table:'products',columns:[
+        {key:'name',field:'name',label:'Product',show:true},
+        {key:'status',field:'status',label:'Status',show:true},
+        {key:'ukd',field:'ukd',label:'UKD-ID',show:true},
+      ]};
+    }
+    function visibleColumns() { return productLayout().columns.filter(c=>c.show); }
+    function validColumns(config) {
+      return typeof config?.table==='string' && Array.isArray(config.columns) &&
+        config.columns.length<=14 && config.columns.some(c=>c?.show===true) &&
+        new Set(config.columns.map(c=>c.key)).size===config.columns.length &&
+        config.columns.every(c=>typeof c.key==='string' && /^(name|status|ukd|code|mark|uid|extra[0-9]+)$/.test(c.key) &&
+          typeof c.label==='string' && c.label.trim() && c.label.length<=256 &&
+          typeof c.field==='string' && c.field.length<=256 && typeof c.show==='boolean');
+    }
+    function emptyProduct() { return {name:'',status:'',ukd:'',code:'',mark:'',uid:''}; }
+    function redrawProducts() {
+      const paste = $('paste')?.value || '';
+      draw(2);
+      $('paste').value=paste;
+    }
+    function editColumns() {
+      const draft=d(), current=productLayout(), config=structuredClone(current);
+      const source=productSources.get(draft);
+      const connected=source && draft.holder===source.name && draft.site===source.address;
+      const tables=connected && source.tables || [];
+      const dialog=$('columnDialog'), picker=$('tableChoice'), list=$('columnList');
+      $('tablePicker').hidden=!tables.length;
+      picker.replaceChildren(...tables.map(t=>new Option(t.label,t.id)));
+      picker.value=config.table;
+      const available=()=>tables.find(t=>t.id===config.table)?.fields || [];
+      const fallback=[['code','Item code'],['mark','Marking requirement'],['uid','Product ID'],
+        ['brand','Brand'],['plant','Plant'],['certifyingAgency','Certifying agency']];
+      function refresh() {
+        const choices=available();
+        const add=$('addColumn');
+        add.replaceChildren(new Option('Add a column…',''));
+        const options=choices.length ? [...choices,{id:'uid',label:'Product ID (manual)'}] :
+          fallback.map(([id,label])=>({id,label}));
+        for (const f of options) if (!config.columns.some(c=>c.field===f.id || c.key===f.id)) add.add(new Option(f.label,f.id));
+        add.add(new Option('Custom text (manual)','manual'));
+        add.disabled=config.columns.length>=14;
+        add.onchange=()=>{
+          if (!add.value) return;
+          const field=add.value, label=field==='manual'?'Custom text':field==='uid'?'Product ID':add.selectedOptions[0].textContent;
+          let n=1;
+          while (config.columns.some(c=>c.key==='extra'+n)) n++;
+          const key=['code','mark','uid'].includes(field) && !config.columns.some(c=>c.key===field) ? field : 'extra'+n;
+          config.columns.push({key,label,field:field==='manual'||field==='uid'?'':field,show:true});
+          refresh();
+        };
+        list.replaceChildren();
+        config.columns.forEach((col,i)=>{
+          const row=document.createElement('div');
+          row.className='columnRow';
+          row.innerHTML='<input type="checkbox" aria-label="Show column"><input maxlength="120" aria-label="Printed heading">'+
+            '<button aria-label="Move column up">↑</button><button aria-label="Move column down">↓</button>'+
+            '<select aria-label="Source field"></select>';
+          const [show,label]=row.querySelectorAll('input');
+          show.checked=col.show;
+          show.onchange=()=>{col.show=show.checked;};
+          label.value=col.label;
+          label.oninput=()=>{col.label=label.value;};
+          row.querySelectorAll('button').forEach((b,j)=>{
+            const dest=i+(j?1:-1);
+            b.disabled=dest<0 || dest>=config.columns.length;
+            b.onclick=()=>{config.columns.splice(i,1);config.columns.splice(dest,0,col);refresh();};
+          });
+          const field=row.querySelector('select');
+          field.hidden=!choices.length;
+          field.add(new Option('Manual entry',''));
+          for (const f of choices) field.add(new Option(f.label+(f.id.startsWith('fld')?' · table field':''),f.id));
+          field.value=col.field;
+          field.onchange=()=>{col.field=field.value;};
+          list.append(row);
+        });
+        $('columnError').textContent='';
+      }
+      picker.onchange=()=>{
+        config.table=picker.value;
+        const match=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+        for (const col of config.columns) {
+          const names={name:['name','product','productname'],status:['status','kosherstatus'],ukd:['ukdid','ukd']};
+          col.field=available().find(f=>f.id===col.key ||
+            (names[col.key]||[match(col.label)]).includes(match(f.label)))?.id || '';
+        }
+        refresh();
+      };
+      $('closeColumns').onclick=()=>dialog.close();
+      $('applyColumns').onclick=()=>{
+        const error=$('columnError');
+        if (!validColumns(config)) { error.textContent='Show at least one column and give every column a heading.';return; }
+        const changed=current.table!==config.table || config.columns.some(c=>c.show && c.field &&
+          !current.columns.some(old=>old.key===c.key && old.field===c.field && (old.show || draft.products.some(row=>row[c.key]))));
+        if (connected && changed && source.tables) {
+          if (!config.columns.some(c=>c.show && c.field)) {error.textContent='Choose at least one source field.';return;}
+          if (!loadProducts(draft,source,config)) return;
+        } else {
+          design().productLayout=config;
+          redrawProducts();
+        }
+        dialog.close();
+      };
+      refresh();
+      dialog.showModal();
+    }
+    function loadProducts(draft, source, config=productLayout(draft)) {
+      const selectedColumns=config.columns.filter(c=>c.show && c.field);
+      const selection={table:config.table,fields:[...new Set(selectedColumns.map(c=>c.field))]};
+      if (!selection.fields.length) {
+        source.message='Choose a source field under Columns and source or add products manually.';
+        updateSource();
+        return;
+      }
       if (source.loading || draft.holder !== source.name || draft.site !== source.address) return;
       if (draft.products.length && !confirm('Replace the products in this draft with the database list?')) return;
       const previous = draft.products;
@@ -2570,34 +2741,45 @@
       source.loading = true;
       source.message = 'Loading products…';
       updateSource();
-      studioRequest({kind:'certificate-products', index:source.sourceIndex}, 'Products timed out. Try again.')
-        .then(({products, stale}) => {
+      studioRequest({kind:'certificate-products', index:source.sourceIndex, selection}, 'Products timed out. Try again.')
+        .then(({rows,tables,stale,metadataUnavailable}) => {
+          source.tables=tables;
+          const products=rows.map(row=>{
+            const product=emptyProduct();
+            for (const c of selectedColumns) product[c.key]=row[selection.fields.indexOf(c.field)];
+            return product;
+          });
           if (draft.holder !== source.name || draft.site !== source.address ||
               JSON.stringify(draft.products) !== before) {
             source.message = 'Draft changed. Products left unchanged.';
             return;
           }
           if (!products.length) {
+            if (!draft.products.length) (draft.listStyle ||= {styles:{},blocks:[],marks:[],hidden:[]}).productLayout=config;
             source.message = 'No linked products found. Draft unchanged.';
           } else {
+            (draft.listStyle ||= {styles:{},blocks:[],marks:[],hidden:[]}).productLayout=config;
             draft.products = products;
             source.message = products.length + (products.length === 1 ? ' product loaded.' : ' products loaded.');
           }
+          if (metadataUnavailable) source.message+=' Table fields unavailable. Check Sources.';
+          if (selectedColumns.some(c=>c.key==='ukd') && products.some(p=>!p.ukd))
+            source.message+=' Some UKD-IDs are blank. Check Columns and source.';
           if (stale) source.message += ' Saved data may be out of date.';
         })
         .catch(error => { source.message = error.message; })
         .finally(() => {
           source.loading = false;
           if (d() !== draft || portrait()) return;
-          if (tab === 2 && draft.products !== previous) {
-            const paste = $('paste').value;
-            draw(2);
-            $('paste').value = paste;
-          } else { updateSource(); render(); }
+          if (tab === 2 && (draft.products !== previous || !draft.products.length)) redrawProducts();
+          else { updateSource(); render(); }
         });
+      return true;
     }
     function updateSource() {
       const source = productSources.get(d());
+      $('adminInk').disabled=!!source?.loading;
+      if ($('editColumns')) $('editColumns').disabled=!!source?.loading;
       const panel = $('productSource');
       panel.hidden = portrait() || !source || source.name !== d().holder || source.address !== d().site;
       if (panel.hidden) return;
@@ -2608,6 +2790,9 @@
     function startDraft(holder = '', site = '', entry = selectedFormat(), keepDetails = false) {
       const next = portrait() ? display(holder, site) : cert(holder, site);
       if (keepDetails) {
+        const source=productSources.get(d());
+        if (source) productSources.set(next,{...source,loading:false,
+          message:'Kept the copied rows. Reload products to use the template source.'});
         for (const key of ['holder','site','id','from','to','products']) next[key] = structuredClone(d()[key]);
       }
       if (wide()) next.display.layout = 'Sidebar';
@@ -2822,7 +3007,7 @@
             '" type="' +
             type +
             '" value="' +
-            esc(o[k]) +
+            esc(o[k] ?? '') +
             '"></label>',
         )
         .join('');
@@ -2914,6 +3099,7 @@
       if (tab === 2 && portrait()) f.innerHTML = displayForm();
       else if (tab === 2) {
         f.innerHTML =
+          '<button id=editColumns>Columns and source</button><p>'+visibleColumns().map(c=>esc(c.label)).join(' · ')+'</p>'+
           '<button id=add>＋ Add product</button><p>Review the products included on this draft.</p>' +
           d()
             .products.map(
@@ -2921,23 +3107,18 @@
                 '<details class=item data-i="' +
                 i +
                 '"><summary>' +
-                esc(o.name || 'New product') +
+                esc(o.name || o[visibleColumns()[0].key] || 'New product') +
                 '</summary>' +
-                fields(o, [
-                  ['code', 'Item code'],
-                  ['name', 'Product'],
-                  ['status', 'Kosher status'],
-                  ['mark', 'Marking requirement'],
-                  ['uid', 'Product ID'],
-                ]) +
+                fields(o,visibleColumns().map(c=>[c.key,esc(c.label)])) +
                 '<button data-remove="' +
                 i +
                 '">Remove product</button></details>',
             )
             .join('') +
-          '<label>Paste rows from a spreadsheet<textarea rows=4 id=paste placeholder="Code, product, status, marking requirement, product ID (tab-separated)"></textarea></label><button id=append>Append rows</button>';
+          '<label>Paste rows from a spreadsheet<textarea rows=4 id=paste placeholder="'+visibleColumns().map(c=>esc(c.label)).join(', ')+' (tab-separated)"></textarea></label><button id=append>Append rows</button>';
+        $('editColumns').onclick=editColumns;
         $('add').onclick = () => {
-          d().products.push({ code: '', name: '', status: '', mark: '', uid: '' });
+          d().products.push(emptyProduct());
           draw(2);
           let last = f.querySelectorAll('details');
           last[last.length - 1].open = true;
@@ -2955,11 +3136,11 @@
             .value.split(/\r?\n/)
             .filter((s) => s.trim())
             .map((s) => s.split('\t'));
-          if (!rows.length || rows.some((r) => r.length !== 5))
-            return alert('Paste five columns without a header.');
-          d().products.push(
-            ...rows.map(([code, name, status, mark, uid]) => ({ code, name, status, mark, uid })),
-          );
+          const cols=visibleColumns();
+          if (!rows.length || rows.some(r=>r.length!==cols.length))
+            return alert('Paste '+cols.length+' columns without a header.');
+          d().products.push(...rows.map(row=>Object.assign(emptyProduct(),
+            Object.fromEntries(cols.map((c,i)=>[c.key,row[i]])))));
           draw(2);
         };
       }
@@ -2976,7 +3157,7 @@
                     : d();
             o[i.dataset.key] = i.value;
             if (i.dataset.key === 'layout') return draw(tab);
-            if (item) item.querySelector('summary').textContent = o.name || 'New product';
+            if (item) item.querySelector('summary').textContent = o.name || o[visibleColumns()[0].key] || 'New product';
             if (['holder', 'name'].includes(i.dataset.key) && !item) selectors();
             render();
           }),
@@ -2993,7 +3174,140 @@
           })
         : '—';
     }
+    // Ink only lives in this editor session. A change to the certificate
+    // invalidates the approval, including changes made while importing rows.
+    const approvals = new WeakMap();
+    const inkDialog=$('inkDialog'), pad=$('inkPad'), pen=pad.getContext('2d');
+    let stroke=null, hasInk=false, generation=0, approvedPrint=null;
+    function resetPad() {
+      generation++;
+      stroke=null;
+      hasInk=false;
+      pen.clearRect(0,0,pad.width,pad.height);
+      $('inkConsent').checked=false;
+      $('inkMessage').textContent='';
+    }
+    function pointOnPad(e) {
+      const r=pad.getBoundingClientRect();
+      return [(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height];
+    }
+    pad.onpointerdown=e=>{
+      if (stroke!==null || e.button!==0) return;
+      generation++;
+      stroke=e.pointerId;
+      pad.setPointerCapture(stroke);
+      pen.beginPath();
+      pen.moveTo(...pointOnPad(e));
+      pen.lineWidth=4;
+      pen.strokeStyle=getComputedStyle(pad).color;
+      pen.lineCap=pen.lineJoin='round';
+      $('inkConsent').checked=false;
+    };
+    pad.onpointermove=e=>{
+      if (e.pointerId!==stroke) return;
+      pen.lineTo(...pointOnPad(e));
+      pen.stroke();
+      hasInk=true;
+    };
+    pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
+      if (e.pointerId===stroke) stroke=null;
+    };
+    async function previewInk(load) {
+      resetPad();
+      const request=generation;
+      $('inkMessage').textContent='Loading preview…';
+      try {
+        const image=new Image();
+        image.src=await load();
+        await image.decode();
+        if (request!==generation) return;
+        const ratio=Math.min((pad.width-12)/image.width,(pad.height-12)/image.height);
+        const w=image.width*ratio,h=image.height*ratio;
+        pen.drawImage(image,(pad.width-w)/2,(pad.height-h)/2,w,h);
+        hasInk=true;
+        $('inkMessage').textContent='Check that this is your signature.';
+      } catch(e) {
+        if (request===generation) $('inkMessage').textContent=e.message || 'Could not load this image.';
+      }
+    }
+    $('clearInk').onclick=resetPad;
+    $('closeInk').onclick=()=>inkDialog.close();
+    inkDialog.onclose=resetPad;
+    $('uploadInk').onclick=()=>$('inkFile').click();
+    $('inkFile').onchange=e=>{
+      const file=e.target.files[0];
+      e.target.value='';
+      if (!file) return;
+      previewInk(()=>new Promise((resolve,reject)=>{
+        if (!['image/png','image/jpeg'].includes(file.type) || file.size>5*1024*1024)
+          return reject(Error('Choose a PNG or JPEG up to 5 MB.'));
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=()=>reject(Error('Could not open this file.'));
+        reader.readAsDataURL(file);
+      }));
+    };
+    function openInk() {
+      const draft=d(), source=productSources.get(draft), snapshot=JSON.stringify(draft);
+      const linked=source && source.name===draft.holder && source.address===draft.site;
+      resetPad();
+      $('inkTitle').textContent=draft.holder || 'Product certificate';
+      $('airtableInk').hidden=!linked;
+      $('airtableInk').onclick=()=>previewInk(async()=>{
+        const result=await studioRequest({kind:'administrator-signature',index:source.sourceIndex},
+          'Signature unavailable. Try drawing or uploading.');
+        return result.image;
+      });
+      $('removeInk').hidden=!approvals.has(draft);
+      $('removeInk').onclick=()=>{
+        approvals.delete(draft);
+        inkDialog.close();
+        render();
+      };
+      $('applyInk').onclick=()=>{
+        const error=$('inkMessage');
+        if (d()!==draft || JSON.stringify(draft)!==snapshot || source?.loading)
+          return error.textContent='The draft changed. Close and check it before signing.';
+        if (!hasInk || !$('inkConsent').checked)
+          return error.textContent='Add your signature and confirm approval first.';
+        const data=pen.getImageData(0,0,pad.width,pad.height).data;
+        let dark=0;
+        for (let i=0;i<data.length;i+=4)
+          if (data[i+3]>64 && Math.min(data[i],data[i+1],data[i+2])<210) dark++;
+        if (dark<30) return error.textContent='The signature is blank or too faint.';
+        approvals.set(draft,{snapshot,image:pad.toDataURL('image/png')});
+        inkDialog.close();
+        render();
+      };
+      inkDialog.showModal();
+    }
+    $('adminInk').onclick=openInk;
+    $('signedPrint').onclick=async()=>{
+      const draft=d(), approval=approvals.get(draft);
+      if (!approval || $('printBtn').disabled || portrait()) return;
+      const now=new Date();
+      const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+      if (draft.to<today) return alert('Check the expiration date before signing.');
+      if (!confirm('Print a signed copy of all pages for '+draft.holder+' without draft markings? Verify the dates, products and signature first.')) return;
+      try {
+        await decodeArtwork($('pages'));
+        if (draft!==d() || approval!==approvals.get(draft) || approval.snapshot!==JSON.stringify(draft) ||
+            $('printBtn').disabled || !document.querySelector('#pages .adminLine img')) return;
+        approvedPrint=approval;
+        document.body.classList.add('approvedPrint');
+        window.print();
+      } catch { alert('Check the signature and images before printing.'); }
+      finally { approvedPrint=null; document.body.classList.remove('approvedPrint'); }
+    };
     function render() {
+      const hidden=design().hidden;
+      const line=!portrait() && !hidden.includes('administrator');
+      const approval=approvals.get(d());
+      if (approval && (approval.snapshot!==JSON.stringify(d()) || !line)) approvals.delete(d());
+      const signed=approvals.get(d());
+      $('adminInk').hidden=!line;
+      $('adminInk').textContent=signed?'Review or remove signature':'Kashrus Administrator signature';
+      $('signedPrint').hidden=!signed;
       updateSource();
       if (portrait()) return poster();
       const p = a(),
@@ -3001,6 +3315,10 @@
         [color, wash] = palette[p.theme],
         root = $('pages');
       root.innerHTML = '';
+      const cols=visibleColumns();
+      const weight=col=>col.key==='name'?2:1;
+      const total=cols.reduce((sum,c)=>sum+weight(c),0);
+      const headings=cols.map(c=>'<th style="width:'+100*weight(c)/total+'%">'+esc(c.label)+'</th>').join('');
       let body,
         box,
         num = 0,
@@ -3022,23 +3340,23 @@
           esc(p.name || 'Agency name') +
           '</b><span class=draft>DRAFT • NOT VALID</span></div><div class=meta><div>Issued<br><b>' +
           date(v.from) +
-          '</b><br>ID ' +
-          esc(v.id) +
+          '</b>' + (hidden.includes('certificateId')?'':'<br>ID '+esc(v.id)) +
           '</div><div class=title><div class=mainTitle>' +
           esc(p.title) +
           '</div><div class=holder>' +
           esc(v.holder || 'Certificate holder') +
           '</div></div><div style="text-align:right">Valid through<br><b>' +
           date(v.to) +
-          '</b><br>' +
-          v.products.length +
-          ' products</div></div><div class=center>' +
+          '</b>' + (hidden.includes('count')?'':'<br>'+v.products.length+' products') +
+          '</div></div><div class=center>' +
           esc(v.site) +
           '</div><div class="center notice">' +
           esc(wording(p.notice)) +
-          '</div><table><thead><tr><th style="width:13%">Item code</th><th style="width:31%">Product</th><th style="width:14%">Status</th><th style="width:26%">Requirement</th><th>Product ID</th></tr></thead><tbody></tbody></table><div class=foot><span>' +
-          footerDetails(p) +
-          '</span><b>Unsigned draft • No certification issued</b><span class=pg></span></div></div></div>';
+          '</div><table><thead><tr>'+headings+'</tr></thead><tbody></tbody></table><div class="foot '+(line?'hasLine':'')+'"><span>' +
+          (hidden.includes('footerDetails')?'':footerDetails(p)) +
+          '</span><b>'+(signed?'Draft preview':'Unsigned draft • No certification issued')+'</b>'+
+          (line?'<div class=adminLine><span class=inkSpace>'+(signed?'<img alt="Administrator signature" src="'+signed.image+'">':'')+
+            '</span>Kashrus Administrator</div>':'')+'<span class=pg></span></div></div></div>';
         body = el.querySelector('tbody');
         box = el.querySelector('.paper');
         layout(box);
@@ -3049,9 +3367,9 @@
       for (const row of v.products) {
         if (body.rows.length === 6) sheet();
         let tr = body.insertRow();
-        for (const k of ['code', 'name', 'status', 'mark', 'uid']) {
+        for (const {key:k} of cols) {
           const cell = tr.insertCell();
-          cell.textContent = row[k];
+          cell.textContent = row[k] ?? '';
           if (k === 'status') paint(cell, statusKey(row[k]));
           if (k === 'name') paint(cell, 'products');
         }
@@ -3073,14 +3391,17 @@
         ? 'Text exceeds the printable area. Shorten the longest fields.'
         : !v.from || !v.to || v.from > v.to
           ? 'Check issue and expiration dates.'
-          : ![p.name, v.holder, v.site, v.id].every((s) => s.trim())
+          : !p.name.trim() || !v.holder.trim() || (!hidden.includes('site') && !v.site.trim()) ||
+              (!hidden.includes('certificateId') && !v.id.trim())
             ? 'Complete the agency, holder, site and ID fields.'
             : !v.products.length ||
-                v.products.some((r) => ![r.name, r.status, r.mark].every((s) => s.trim()))
-              ? 'Add products with a status and marking requirement.'
+                v.products.some(r=>!cols.some(c=>r[c.key]?.trim()) ||
+                  cols.some(c=>['name','status','mark'].includes(c.key) && !r[c.key]?.trim()))
+              ? 'Complete the visible product, status and marking fields.'
               : '';
       $('msg').textContent = err;
       $('printBtn').disabled = !!err;
+      $('signedPrint').disabled = !!err;
       $('eSign').hidden = $('handCopy').hidden = $('downloadDisplay').hidden = !portrait();
       $('handCopy').disabled = $('downloadDisplay').disabled = !!err;
       $('exportHint').textContent = (err ? err + ' ' : '') +
@@ -3303,7 +3624,8 @@
             Object.keys(cert()).filter((k) => k !== 'products'),
           ) ||
           !Array.isArray(v.products) ||
-          !v.products.every((r) => valid(r, ['name', 'code', 'uid', 'mark', 'status']))
+          !v.products.every((r) => valid(r, ['name', 'code', 'uid', 'mark', 'status']) &&
+            Object.keys(r).every(k=>!/^(ukd|extra[0-9]+)$/.test(k) || typeof r[k]==='string'))
         )
           throw Error();
         if ((v.mode === 'Display' && !v.display) || (v.display && !valid(v.display, Object.keys(defaults))))
@@ -3311,6 +3633,9 @@
         checkDesign(v.portraitStyle);
         checkDesign(v.listStyle);
         v.localProfile = p;
+        const matches=context.venues.filter(place=>Number.isInteger(place.sourceIndex) &&
+          place.name===v.holder && place.address===v.site);
+        if (matches.length===1) productSources.set(v,{...matches[0],message:'Saved draft. Reload products to check the current source.'});
         di = workspace.docs.push(v) - 1;
         draw(0);
       } catch {
@@ -3319,7 +3644,11 @@
       e.target.value = '';
     };
     // Re-check layout on print and block browser-menu printing of incomplete drafts.
-    window.onbeforeprint = () => render();
+    window.onbeforeprint = () => {
+      if (approvedPrint && approvedPrint===approvals.get(d()) && approvedPrint.snapshot===JSON.stringify(d())) return;
+      document.body.classList.remove('approvedPrint');
+      render();
+    };
     draw(0);
   </script>
 </html>

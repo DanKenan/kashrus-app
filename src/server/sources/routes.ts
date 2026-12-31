@@ -1,3 +1,4 @@
+import { certificateRows, certificateSignature } from './certificateRows.ts';
 import { createOAuth, isOAuthProvider, type OAuthProvider } from './oauth.ts';
 import { createGoogleSheetsApi } from './google-sheets.ts';
 import { createExcelApi } from './excel.ts';
@@ -1409,6 +1410,31 @@ export function registerSourceRoutes(app: any, deps: {
         ...('expiresOn' in item && { expiresOn: item.expiresOn }), dpm: item.dpm || null, group1: typeof override === 'boolean' ? override : item.group1 === true,
         group1Source: typeof override === 'boolean' ? 'admin' : 'source' };
     });
+  app.post('/api/sources/companies/:companyId/certificate-signature', handler(async (req:any,res:any,{id,user}:any)=>{
+    const c=connections.get(id), companyId=req.params.companyId;
+    if (!c || c.sourceType!=='airtable' || req.body?.agencyId!==id ||
+        !await deps.itemVisible?.(user,companyId)) fail(403,'Forbidden');
+    const company=cache.state(id).companies.find(row=>row.id===companyId);
+    if (!company || company.name.trim()!==req.body.name || (company.address||'').trim()!==req.body.address)
+      fail(409,'Reopen the studio to verify the establishment.');
+    const image=await certificateSignature(c.mapping,airtable(c),companyId);
+    if (connections.get(id)!==c || !await deps.itemVisible?.(user,companyId)) fail(409,'Reopen the studio.');
+    res.set?.('Cache-Control','no-store');
+    res.json({image});
+  }));
+  app.post('/api/sources/companies/:companyId/certificate-rows', handler(async (req:any,res:any,{id,user}:any)=>{
+    const companyId = req.params.companyId;
+    const c = connections.get(id);
+    if (!c || req.body?.agencyId !== id || !await deps.itemVisible?.(user,companyId)) fail(403,'Forbidden');
+    const state = cache.state(id);
+    const company = state.companies.find(row=>row.id===companyId);
+    if (!company || !['ok','stale','backup'].includes(state.status)) fail(409,'Refresh Sources before importing.');
+    const result = await certificateRows(c.mapping, c.sourceType==='airtable' ? airtable(c) : undefined,
+      companyId,state.itemsFor(companyId,'product'),req.body.selection);
+    if (connections.get(id)!==c || !await deps.itemVisible?.(user,companyId)) fail(409,'Reopen the studio.');
+    res.set?.('Cache-Control','no-store');
+    res.json({...result,status:state.status,company:{name:company.name,address:company.address}});
+  }));
   app.get('/api/factories/:companyId/items', handler(async (req: any, res: any, { id }: any) => {
     const source = companySourceIdentity(connections.get(id));
     if (source && deps.companyRemoval) await deps.companyRemoval.pendingRemovals(id, source);

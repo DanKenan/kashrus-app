@@ -135,6 +135,35 @@ export function createAirtableConnector({ baseId, apiKey, mapping, apiBase = 'ht
   return {
     typeOptions: () => options,
     readSchema, readRecord, pilotSchema, pilotRows,
+    async certificateRecords(table: string, fields: string[], selection:
+      {ids:string[]} | {company:string;companyId:string;link:string}) {
+      const rows = new Map<string,Record<string,unknown>>();
+      let ids: string[];
+      if ('ids' in selection) ids = selection.ids;
+      else {
+        if (!recordIdPattern.test(selection.companyId)) fail(400,'Invalid company.');
+        const company = await request(tablePath(selection.company)+'/'+selection.companyId+'?returnFieldsByFieldId=true');
+        if (company.id !== selection.companyId || !company.fields) throw Error('Company unavailable');
+        ids = company.fields[selection.link] ?? [];
+      }
+      if (!Array.isArray(ids) || ids.some(id=>typeof id!=='string' || !recordIdPattern.test(id)))
+        throw Error('Invalid product links');
+      // Keep each request within one Airtable page and match results by record ID.
+      for (let i=0;i<ids.length;i+=75) {
+        const group = ids.slice(i,i+75);
+        const params = new URLSearchParams({returnFieldsByFieldId:'true',pageSize:'100',
+          filterByFormula:'OR('+group.map(id=>"RECORD_ID()='"+id+"'").join(',')+')'});
+        fields.forEach(field=>params.append('fields[]',field));
+        const page = await request(tablePath(table)+'?'+params);
+        if (!Array.isArray(page.records) || page.offset) throw Error('Incomplete product list');
+        for (const row of page.records) {
+          if (!group.includes(row.id) || !row.fields || rows.has(row.id)) throw Error('Unexpected product');
+          rows.set(row.id,row.fields);
+        }
+        if (group.some(id=>!rows.has(id))) fail(409,'Product links changed. Refresh Sources and try again.');
+      }
+      return rows;
+    },
     async pilotPreview(access: 'read' | 'readwrite') {
       const compiled = await pilotSchema(access);
       const rows = await pilotRows(compiled, 20);

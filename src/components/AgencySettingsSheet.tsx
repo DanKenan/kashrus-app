@@ -49,12 +49,31 @@ export function AgencySettingsForm({ onClose, onSaved, certificateContext }: Age
     const receive = async (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow || event.origin !== 'null' ||
           openedSession.current !== sessionCredentialKey()) return;
+      if (event.data?.kind === 'administrator-signature' && event.ports[0]) {
+        const port=event.ports[0], directory=sources.current;
+        try {
+          const place=directory?.places[event.data.index];
+          if (!agencyId || !openedSession.current || !Number.isInteger(event.data.index) || !place?.companyId ||
+              ['.','..'].includes(place.companyId)) throw Error();
+          const response=await apiFetch('/api/sources/companies/'+encodeURIComponent(place.companyId)+'/certificate-signature',{
+            method:'POST', cache:'no-store', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({agencyId,name:place.name,address:place.address}),
+          });
+          const result=await response.json();
+          if (directory!==sources.current || openedSession.current!==sessionCredentialKey() ||
+              event.source!==frame.current?.contentWindow) throw Error();
+          port.postMessage(response.ok ? {image:result.image} : {error:response.status===409 ? result.error :
+            'Airtable signature unavailable. Draw or upload your signature.'});
+        } catch { port.postMessage({error:'Could not load the signature. Draw or upload instead.'}); }
+        finally { port.close(); }
+        return;
+      }
       if (event.data?.kind === 'certificate-products' && event.ports[0]) {
         const port = event.ports[0];
         const directory = sources.current;
         try {
           if (!agencyId || !openedSession.current || !directory) throw Error();
-          const result = await certificateProducts(apiFetch, directory, event.data.index);
+          const result = await certificateProducts(apiFetch, directory, event.data.index, agencyId, event.data.selection);
           if (directory !== sources.current || openedSession.current !== sessionCredentialKey() ||
               event.source !== frame.current?.contentWindow) throw Error();
           port.postMessage(result);
